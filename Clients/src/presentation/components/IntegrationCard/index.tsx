@@ -51,13 +51,7 @@ const IntegrationCard: React.FC<IntegrationCardProps> = ({
     if (loading) return;
 
     try {
-      // For Slack and MLFlow, always navigate to management page
-      if (integration.id === 'slack' || integration.id === 'mlflow') {
-        if (onManage) onManage(integration);
-        return;
-      }
-
-      // For other integrations, use the normal flow
+      // Standard behavior for all integrations
       switch (integration.status) {
         case IntegrationStatus.NOT_CONFIGURED:
         case IntegrationStatus.ERROR:
@@ -244,8 +238,7 @@ const IntegrationCard: React.FC<IntegrationCardProps> = ({
                   mr: isHovered ? 1 : 0,
                 }}
               >
-                {(integration.id === 'slack' || integration.id === 'mlflow') ? "Manage" :
-                 integration.status === IntegrationStatus.CONFIGURED ? "Manage" :
+                {integration.status === IntegrationStatus.CONFIGURED ? "Manage" :
                  integration.status === IntegrationStatus.CONFIGURING ? "Configuring..." :
                  integration.status === IntegrationStatus.ERROR ? "Retry" : "Configure"}
               </Typography>

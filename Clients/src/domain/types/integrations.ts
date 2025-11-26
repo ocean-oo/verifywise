@@ -17,6 +17,7 @@ export enum IntegrationCategory {
   VERSION_CONTROL = 'version_control',
   MONITORING = 'monitoring',
   SECURITY = 'security',
+  AUTOMATION = 'automation',
 }
 
 /**

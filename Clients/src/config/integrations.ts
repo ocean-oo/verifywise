@@ -35,6 +35,23 @@ export const AVAILABLE_INTEGRATIONS: Integration[] = [
     documentationUrl: 'https://docs.example.com/integrations/mlflow',
     setupRequired: true,
   },
+  {
+    id: 'webhooks',
+    name: 'webhooks',
+    displayName: 'JIRA Integration',
+    description: 'Automatically create and sync JIRA issues when entities are created, updated, or deleted in VerifyWise. Seamlessly connect your compliance workflows with JIRA project management.',
+    logo: '/assets/webhook_logo.svg',
+    category: IntegrationCategory.AUTOMATION,
+    status: IntegrationStatus.NOT_CONFIGURED,
+    features: [
+      'Auto-create JIRA issues',
+      'Real-time sync',
+      'Entity-to-issue mapping',
+      'Automatic retries'
+    ],
+    documentationUrl: 'https://docs.example.com/integrations/jira',
+    setupRequired: true,
+  },
 ];
 
 /**

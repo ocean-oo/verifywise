@@ -41,6 +41,7 @@ import subscriptionRoutes from "./routes/subscription.route";
 import autoDriverRoutes from "./routes/autoDriver.route";
 import taskRoutes from "./routes/task.route";
 import slackWebhookRoutes from "./routes/slackWebhook.route";
+import webhookIntegrationRoutes from "./routes/webhookIntegration.route";
 import tokenRoutes from "./routes/tokens.route";
 import automation from "./routes/automation.route.js";
 import integrationsRoutes from "./routes/integrations.route.js";
@@ -140,6 +141,7 @@ try {
   app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(swaggerDoc));
   app.use("/api/policies", policyRoutes);
   app.use("/api/slackWebhooks", slackWebhookRoutes);
+  app.use("/api/webhooks", webhookIntegrationRoutes);
   app.use("/api/tokens", tokenRoutes);
   app.use("/api/file-manager", fileManagerRoutes);
   app.use("/api/automations", automation);

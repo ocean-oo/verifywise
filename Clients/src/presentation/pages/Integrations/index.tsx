@@ -119,6 +119,17 @@ const Integrations: React.FC = () => {
     fetchMlflowStatus();
   }, []);
 
+  // Set webhook integration as always configured (it's a built-in feature)
+  useEffect(() => {
+    setIntegrations(prev =>
+      prev.map(int =>
+        int.id === 'webhooks'
+          ? { ...int, status: IntegrationStatus.CONFIGURED }
+          : int
+      )
+    );
+  }, []);
+
   // Handle integration connection
   const handleConnect: IntegrationConnectionHandler = useCallback(async (integration: Integration) => {
     setLoadingStates(prev => ({ ...prev, [integration.id]: true }));
@@ -172,6 +183,8 @@ const Integrations: React.FC = () => {
       navigate('/integrations/slack');
     } else if (integration.id === 'mlflow') {
       navigate('/integrations/mlflow');
+    } else if (integration.id === 'webhooks') {
+      navigate('/integrations/webhooks');
     }
     // TODO: Add navigation for other integration management pages
   }, [navigate]);

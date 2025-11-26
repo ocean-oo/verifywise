@@ -38,6 +38,7 @@ import Tasks from "../../presentation/pages/Tasks";
 import IntegratedDashboard from "../../presentation/pages/DashboardOverview/IntegratedDashboard";
 import RiskManagement from "../../presentation/pages/RiskManagement";
 import AutomationsPage from "../../presentation/pages/Automations";
+import WebhooksPage from "../../presentation/pages/Webhooks";
 
 export const createRoutes = (
   triggerSidebar: boolean,
@@ -64,6 +65,7 @@ export const createRoutes = (
     <Route path="/settings/:tab" element={<Setting />} />
     <Route path="/integrations/slack" element={<SlackManagement />} />
     <Route path="/integrations/mlflow" element={<MLFlowManagement />} />
+    <Route path="/integrations/webhooks" element={<WebhooksPage />} />
     <Route path="/setting" element={<Navigate to="/settings" replace />} />
     <Route path="/organization" element={<Organization />} />
       <Route path="/file-manager" element={<FileManager />} />

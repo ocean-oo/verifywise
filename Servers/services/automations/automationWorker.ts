@@ -1,6 +1,7 @@
 import { Worker, Job } from "bullmq";
 import redisClient from "../../database/redis"
 import sendEmail from "./actions/sendEmail";
+import sendWebhook from "./actions/sendWebhook";
 import { getTenantHash } from "../../tools/getTenantHash";
 import { getAllOrganizationsQuery } from "../../utils/organization.utils";
 import { getAllVendorsQuery } from "../../utils/vendor.utils";
@@ -19,6 +20,7 @@ const htmlDocx = require("html-to-docx-lite");
 
 const handlers = {
   "send_email": sendEmail,
+  "send_webhook": sendWebhook,
 };
 
 async function sendVendorReviewDateNotification() {
