@@ -41,7 +41,6 @@ import {
   Link2,
   X,
   Users,
-  Trash2,
   Download,
 } from 'lucide-react';
 import { fetchEntityGraphData, EntityGraphData } from '../../../application/repository/entityGraph.repository';
@@ -658,7 +657,7 @@ const EntityGraphInner: React.FC = () => {
   const [highlightedPath, setHighlightedPath] = useState<string[]>([]);
 
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
-  const { fitView, getNodes } = useReactFlow();
+  const { fitView } = useReactFlow();
 
   // Fetch data on mount with progress tracking
   useEffect(() => {
@@ -719,7 +718,11 @@ const EntityGraphInner: React.FC = () => {
 
       // Ctrl+click: Path highlighting
       if (event.ctrlKey || event.metaKey) {
-        if (pathStartNode && pathStartNode !== node.id) {
+        if (pathStartNode === node.id) {
+          // Ctrl+click same node again - clear path highlighting
+          setPathStartNode(null);
+          setHighlightedPath([]);
+        } else if (pathStartNode) {
           // Find and highlight path between pathStartNode and this node
           const path = findShortestPath(pathStartNode, node.id, edges);
           setHighlightedPath(path);
@@ -829,9 +832,7 @@ const EntityGraphInner: React.FC = () => {
 
   // Handle selection change from ReactFlow (for lasso selection)
   const handleSelectionChange = useCallback(({ nodes: selectedFlowNodes }: { nodes: Node[] }) => {
-    if (selectedFlowNodes.length > 0) {
-      setSelectedNodes(new Set(selectedFlowNodes.map(n => n.id)));
-    }
+    setSelectedNodes(new Set(selectedFlowNodes.map(n => n.id)));
   }, []);
 
   const handleCloseSidebar = useCallback(() => {
@@ -1210,7 +1211,7 @@ const EntityGraphInner: React.FC = () => {
 
         {/* Bulk actions toolbar */}
         {selectedNodes.size > 0 && (
-          <Panel position="bottom-center">
+          <Panel position="bottom-left">
             <Box sx={{
               backgroundColor: 'white',
               p: 1.5,
@@ -1242,9 +1243,10 @@ const EntityGraphInner: React.FC = () => {
                 startIcon={<Download size={14} />}
                 sx={{ textTransform: 'none', fontSize: 11, color: '#344054' }}
                 onClick={() => {
-                  // Export selected entities data
-                  const selectedData = Array.from(selectedNodes).map(id => entityLookup.get(id));
-                  console.log('Export:', selectedData);
+                  // Export selected entities data (filter out undefined)
+                  const selectedData = Array.from(selectedNodes)
+                    .map(id => entityLookup.get(id))
+                    .filter((data): data is Record<string, unknown> => data !== undefined);
                   // Create downloadable JSON
                   const blob = new Blob([JSON.stringify(selectedData, null, 2)], { type: 'application/json' });
                   const url = URL.createObjectURL(blob);
