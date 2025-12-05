@@ -12,11 +12,9 @@ import {
   IconButton,
   Typography,
   Stack,
-  Button,
   CircularProgress,
 } from '@mui/material';
-import { X, Maximize2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { EntityGraphFocusProvider, useEntityGraphFocus } from '../../contexts/EntityGraphFocusContext';
 
 export type FocusEntityType = 'model' | 'risk' | 'vendor' | 'control' | 'useCase' | 'evidence';
@@ -40,7 +38,6 @@ const EntityGraphModalInner: React.FC<EntityGraphModalProps> = ({
   focusEntityType,
   focusEntityLabel,
 }) => {
-  const navigate = useNavigate();
   const { setFocusEntity, clearFocus } = useEntityGraphFocus();
 
   // Set focus entity when modal opens
@@ -56,11 +53,6 @@ const EntityGraphModalInner: React.FC<EntityGraphModalProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, focusEntityId, focusEntityType, focusEntityLabel]);
-
-  const handleOpenFullPage = () => {
-    onClose();
-    navigate(`/entity-graph?focus=${focusEntityType}-${focusEntityId}`);
-  };
 
   const handleClose = () => {
     clearFocus();
@@ -146,22 +138,6 @@ const EntityGraphModalInner: React.FC<EntityGraphModalProps> = ({
           </Stack>
 
           <Stack direction="row" alignItems="center" gap={1}>
-            <Button
-              variant="text"
-              size="small"
-              onClick={handleOpenFullPage}
-              startIcon={<Maximize2 size={14} />}
-              sx={{
-                color: '#344054',
-                textTransform: 'none',
-                fontSize: 13,
-                '&:hover': {
-                  backgroundColor: '#f3f4f6',
-                },
-              }}
-            >
-              Open full page
-            </Button>
             <IconButton
               onClick={handleClose}
               size="small"
