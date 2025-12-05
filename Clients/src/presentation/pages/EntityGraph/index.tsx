@@ -26,7 +26,6 @@ import {
   ToggleButtonGroup,
   TextField,
   InputAdornment,
-  Switch,
   LinearProgress,
   Button,
   Menu,
@@ -37,10 +36,6 @@ import {
   Checkbox,
   FormControlLabel,
   IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   List,
   ListItem,
   ListItemText,
@@ -62,8 +57,12 @@ import {
   Flame,
   Filter,
   ChevronDown,
+  ChevronUp,
   Sparkles,
 } from 'lucide-react';
+import Toggle from '../../components/Inputs/Toggle';
+import Field from '../../components/Inputs/Field';
+import StandardModal from '../../components/Modals/StandardModal';
 import { fetchEntityGraphData, EntityGraphData } from '../../../application/repository/entityGraph.repository';
 import EntityNode, { EntityType } from './EntityNode';
 import DetailSidebar, { EntityDetails } from './DetailSidebar';
@@ -612,7 +611,8 @@ function generateNodesAndEdges(
   // Add Evidence nodes
   if (visibleEntities.includes('evidence')) {
     data.evidence.forEach((ev, index) => {
-      if (!matchesSearch(ev.name)) return;
+      const evName = ev.name || 'Untitled Evidence';
+      if (!matchesSearch(evName)) return;
       // Skip in problems-only mode (evidence doesn't have direct risk level)
       if (showProblemsOnly) return;
       if (!matchesQuery('evidence', ev as unknown as Record<string, unknown>)) return;
@@ -630,7 +630,7 @@ function generateNodesAndEdges(
           y: centerY + evidenceRadius * Math.sin(angle) + 100,
         },
         data: {
-          label: ev.name.substring(0, 25) + (ev.name.length > 25 ? '...' : ''),
+          label: evName.substring(0, 25) + (evName.length > 25 ? '...' : ''),
           entityType: 'evidence',
           color: entityColors.evidence,
           rawData: ev,
@@ -850,6 +850,7 @@ const EntityGraphInner: React.FC = () => {
   const [loadViewDialogOpen, setLoadViewDialogOpen] = useState(false);
   const [newViewName, setNewViewName] = useState('');
   const [showFiltersPanel, setShowFiltersPanel] = useState(false);
+  const [legendCollapsed, setLegendCollapsed] = useState(true); // Collapsed by default
 
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const { fitView } = useReactFlow();
@@ -1378,7 +1379,7 @@ const EntityGraphInner: React.FC = () => {
                   />
                 )}
               </Box>
-              <Switch
+              <Toggle
                 size="small"
                 checked={showProblemsOnly}
                 onChange={(e) => setShowProblemsOnly(e.target.checked)}
@@ -1460,7 +1461,7 @@ const EntityGraphInner: React.FC = () => {
                   Risk heat overlay
                 </Typography>
               </Box>
-              <Switch
+              <Toggle
                 size="small"
                 checked={riskHeatOverlay}
                 onChange={(e) => setRiskHeatOverlay(e.target.checked)}
@@ -1646,54 +1647,71 @@ const EntityGraphInner: React.FC = () => {
           </Box>
         </Panel>
 
-        {/* Legend and interaction hints */}
+        {/* Legend and interaction hints (collapsible, closed by default) */}
         <Panel position="top-right">
           <Box sx={{
             backgroundColor: 'white',
-            p: 2,
             borderRadius: '4px',
             border: '1px solid #d0d5dd',
             marginRight: selectedEntity ? '370px' : 0,
             transition: 'margin-right 0.3s ease',
+            overflow: 'hidden',
           }}>
-            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600, fontSize: 12 }}>
-              Legend
-            </Typography>
-            <Stack spacing={0.5}>
-              {Object.entries(entityLabels).map(([key, label]) => (
-                <Chip
-                  key={key}
-                  size="small"
-                  label={label}
-                  sx={{
-                    bgcolor: entityColors[key as EntityType],
-                    color: 'white',
-                    fontSize: 11
-                  }}
-                />
-              ))}
-            </Stack>
-            <MuiDivider sx={{ my: 1.5 }} />
-            <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 600, fontSize: 11 }}>
-              Interactions
-            </Typography>
-            <Stack spacing={0.25}>
-              <Typography sx={{ fontSize: 10, color: '#667085' }}>
-                <b>Click</b> - View details
+            <Box
+              onClick={() => setLegendCollapsed(!legendCollapsed)}
+              sx={{
+                p: 1.5,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                cursor: 'pointer',
+                '&:hover': { backgroundColor: '#f9fafb' },
+              }}
+            >
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, fontSize: 12 }}>
+                Legend
               </Typography>
-              <Typography sx={{ fontSize: 10, color: '#667085' }}>
-                <b>Right-click</b> - Context menu
-              </Typography>
-              <Typography sx={{ fontSize: 10, color: '#667085' }}>
-                <b>Ctrl+click</b> - Find path
-              </Typography>
-              <Typography sx={{ fontSize: 10, color: '#667085' }}>
-                <b>Shift+click</b> - Multi-select
-              </Typography>
-              <Typography sx={{ fontSize: 10, color: '#667085' }}>
-                <b>Drag select</b> - Lasso select
-              </Typography>
-            </Stack>
+              {legendCollapsed ? <ChevronDown size={14} color="#667085" /> : <ChevronUp size={14} color="#667085" />}
+            </Box>
+            {!legendCollapsed && (
+              <Box sx={{ px: 1.5, pb: 1.5 }}>
+                <Stack spacing={0.5}>
+                  {Object.entries(entityLabels).map(([key, label]) => (
+                    <Chip
+                      key={key}
+                      size="small"
+                      label={label}
+                      sx={{
+                        bgcolor: entityColors[key as EntityType],
+                        color: 'white',
+                        fontSize: 11
+                      }}
+                    />
+                  ))}
+                </Stack>
+                <MuiDivider sx={{ my: 1.5 }} />
+                <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 600, fontSize: 11 }}>
+                  Interactions
+                </Typography>
+                <Stack spacing={0.25}>
+                  <Typography sx={{ fontSize: 10, color: '#667085' }}>
+                    <b>Click</b> - View details
+                  </Typography>
+                  <Typography sx={{ fontSize: 10, color: '#667085' }}>
+                    <b>Right-click</b> - Context menu
+                  </Typography>
+                  <Typography sx={{ fontSize: 10, color: '#667085' }}>
+                    <b>Ctrl+click</b> - Find path
+                  </Typography>
+                  <Typography sx={{ fontSize: 10, color: '#667085' }}>
+                    <b>Shift+click</b> - Multi-select
+                  </Typography>
+                  <Typography sx={{ fontSize: 10, color: '#667085' }}>
+                    <b>Drag select</b> - Lasso select
+                  </Typography>
+                </Stack>
+              </Box>
+            )}
           </Box>
         </Panel>
 
@@ -1829,88 +1847,73 @@ const EntityGraphInner: React.FC = () => {
         onNavigateToEntity={handleNavigateToEntity}
       />
 
-      {/* Phase 3: Save View Dialog */}
-      <Dialog open={saveViewDialogOpen} onClose={() => setSaveViewDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontSize: 16, fontWeight: 600 }}>Save current view</DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            fullWidth
-            size="small"
-            label="View name"
-            value={newViewName}
-            onChange={(e) => setNewViewName(e.target.value)}
-            sx={{ mt: 1 }}
-            onKeyPress={(e) => e.key === 'Enter' && handleSaveView()}
-          />
-          <Typography sx={{ fontSize: 11, color: '#667085', mt: 1 }}>
-            This will save your current entity visibility, relationship filters, and query settings.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setSaveViewDialogOpen(false)} sx={{ textTransform: 'none', color: '#667085' }}>
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSaveView}
-            variant="contained"
-            disabled={!newViewName.trim()}
-            sx={{ textTransform: 'none', backgroundColor: '#13715B', '&:hover': { backgroundColor: '#0f5a48' } }}
-          >
-            Save view
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Phase 3: Save View Modal */}
+      <StandardModal
+        isOpen={saveViewDialogOpen}
+        onClose={() => setSaveViewDialogOpen(false)}
+        title="Save current view"
+        description="This will save your current entity visibility, relationship filters, and query settings."
+        onSubmit={handleSaveView}
+        submitButtonText="Save view"
+        maxWidth="480px"
+        isSubmitting={!newViewName.trim()}
+      >
+        <Field
+          label="View name"
+          placeholder="Enter a name for this view"
+          value={newViewName}
+          onChange={(e) => setNewViewName(e.target.value)}
+        />
+      </StandardModal>
 
-      {/* Phase 3: Load View Dialog */}
-      <Dialog open={loadViewDialogOpen} onClose={() => setLoadViewDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontSize: 16, fontWeight: 600 }}>Load saved view</DialogTitle>
-        <DialogContent sx={{ p: 0 }}>
-          {savedViews.length === 0 ? (
-            <Box sx={{ p: 3, textAlign: 'center' }}>
-              <Typography sx={{ fontSize: 13, color: '#667085' }}>No saved views yet</Typography>
-            </Box>
-          ) : (
-            <List dense>
-              {savedViews.map((view) => (
-                <ListItem
-                  key={view.id}
-                  sx={{
-                    borderBottom: '1px solid #e5e7eb',
-                    '&:hover': { backgroundColor: '#f9fafb' },
-                    cursor: 'pointer',
-                  }}
-                  onClick={() => handleLoadView(view)}
-                >
-                  <ListItemText
-                    primary={view.name}
-                    secondary={`Created ${new Date(view.createdAt).toLocaleDateString()}`}
-                    primaryTypographyProps={{ sx: { fontSize: 13, fontWeight: 500 } }}
-                    secondaryTypographyProps={{ sx: { fontSize: 11 } }}
-                  />
-                  <ListItemSecondaryAction>
-                    <IconButton
-                      edge="end"
-                      size="small"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteView(view.id);
-                      }}
-                    >
-                      <Trash2 size={14} color="#667085" />
-                    </IconButton>
-                  </ListItemSecondaryAction>
-                </ListItem>
-              ))}
-            </List>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setLoadViewDialogOpen(false)} sx={{ textTransform: 'none', color: '#667085' }}>
-            Close
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Phase 3: Load View Modal */}
+      <StandardModal
+        isOpen={loadViewDialogOpen}
+        onClose={() => setLoadViewDialogOpen(false)}
+        title="Load saved view"
+        description="Select a saved view to restore its settings."
+        maxWidth="480px"
+        hideFooter
+      >
+        {savedViews.length === 0 ? (
+          <Box sx={{ p: 3, textAlign: 'center' }}>
+            <Typography sx={{ fontSize: 13, color: '#667085' }}>No saved views yet</Typography>
+          </Box>
+        ) : (
+          <List dense sx={{ mx: -2.5, mt: -2 }}>
+            {savedViews.map((view) => (
+              <ListItem
+                key={view.id}
+                sx={{
+                  borderBottom: '1px solid #e5e7eb',
+                  '&:hover': { backgroundColor: '#f9fafb' },
+                  cursor: 'pointer',
+                }}
+                onClick={() => handleLoadView(view)}
+              >
+                <ListItemText
+                  primary={view.name}
+                  secondary={`Created ${new Date(view.createdAt).toLocaleDateString()}`}
+                  primaryTypographyProps={{ sx: { fontSize: 13, fontWeight: 500 } }}
+                  secondaryTypographyProps={{ sx: { fontSize: 11 } }}
+                />
+                <ListItemSecondaryAction>
+                  <IconButton
+                    edge="end"
+                    size="small"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteView(view.id);
+                    }}
+                  >
+                    <Trash2 size={14} color="#667085" />
+                  </IconButton>
+                </ListItemSecondaryAction>
+              </ListItem>
+            ))}
+          </List>
+        )}
+      </StandardModal>
     </Box>
   );
 };
