@@ -4,7 +4,7 @@
  * Used by EntityGraphModal to tell the Entity Graph which entity to center on.
  */
 
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, ReactNode } from 'react';
 
 interface FocusEntity {
   id: string;
@@ -23,10 +23,16 @@ const EntityGraphFocusContext = createContext<EntityGraphFocusContextType | unde
 export const EntityGraphFocusProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [focusEntity, setFocusEntity] = useState<FocusEntity | null>(null);
 
-  const clearFocus = () => setFocusEntity(null);
+  const clearFocus = useCallback(() => setFocusEntity(null), []);
+
+  // Memoize context value to prevent unnecessary re-renders
+  const contextValue = useMemo(
+    () => ({ focusEntity, setFocusEntity, clearFocus }),
+    [focusEntity, clearFocus]
+  );
 
   return (
-    <EntityGraphFocusContext.Provider value={{ focusEntity, setFocusEntity, clearFocus }}>
+    <EntityGraphFocusContext.Provider value={contextValue}>
       {children}
     </EntityGraphFocusContext.Provider>
   );

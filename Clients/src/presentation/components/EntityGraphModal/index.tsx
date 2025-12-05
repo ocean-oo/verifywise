@@ -54,7 +54,8 @@ const EntityGraphModalInner: React.FC<EntityGraphModalProps> = ({
     } else {
       clearFocus();
     }
-  }, [open, focusEntityId, focusEntityType, focusEntityLabel, setFocusEntity, clearFocus]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, focusEntityId, focusEntityType, focusEntityLabel]);
 
   const handleOpenFullPage = () => {
     onClose();
