@@ -7,6 +7,7 @@ export interface EntityGraphData {
     project_title: string;
     owner: number;
     review_date?: string;
+    created_at?: string;
   }>;
   models: Array<{
     id: number;
@@ -15,6 +16,8 @@ export interface EntityGraphData {
     status: string;
     projects: number[];
     frameworks: number[];
+    owner?: number;
+    created_at?: string;
   }>;
   risks: Array<{
     id: number;
@@ -24,6 +27,7 @@ export interface EntityGraphData {
     project_id?: number;
     vendor_id?: number;
     source: 'model' | 'project' | 'vendor';
+    created_at?: string;
   }>;
   vendors: Array<{
     id: number;
@@ -31,6 +35,8 @@ export interface EntityGraphData {
     review_status: string;
     risk_level?: string;
     projects?: number[];
+    owner?: number;
+    created_at?: string;
   }>;
   controls: Array<{
     id: number;
@@ -38,6 +44,7 @@ export interface EntityGraphData {
     status?: string;
     control_category_id?: number;
     project_id?: number;
+    created_at?: string;
   }>;
   evidence: Array<{
     id: number;
@@ -46,6 +53,7 @@ export interface EntityGraphData {
     uploaded_at?: string;
     control_id?: number;
     project_id?: number;
+    created_at?: string;
   }>;
   frameworks: Array<{
     id: number;

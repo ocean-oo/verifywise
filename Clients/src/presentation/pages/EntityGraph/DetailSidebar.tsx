@@ -4,10 +4,10 @@ import {
   Typography,
   IconButton,
   Divider,
-  Chip,
   Button,
   Stack,
 } from '@mui/material';
+import Chip from '../../components/Chip';
 import {
   X,
   ExternalLink,
@@ -16,6 +16,8 @@ import {
   Calendar,
   Link as LinkIcon,
   ChevronRight,
+  StickyNote,
+  Edit3,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -37,12 +39,15 @@ export interface EntityDetails {
     count: number;
     items: Array<{ id: string; label: string }>;
   }[];
+  // Annotation/note
+  annotation?: string;
 }
 
 interface DetailSidebarProps {
   entity: EntityDetails | null;
   onClose: () => void;
   onNavigateToEntity: (entityType: string, id: string) => void;
+  onEditAnnotation?: () => void;
 }
 
 const entityTypeLabels: Record<EntityType, string> = {
@@ -86,6 +91,7 @@ const DetailSidebar: React.FC<DetailSidebarProps> = ({
   entity,
   onClose,
   onNavigateToEntity,
+  onEditAnnotation,
 }) => {
   const navigate = useNavigate();
 
@@ -186,17 +192,9 @@ const DetailSidebar: React.FC<DetailSidebarProps> = ({
               {entity.riskLevel ? 'Risk level' : 'Status'}
             </Typography>
             <Chip
+              label={entity.riskLevel || entity.status || ''}
               size="small"
-              label={entity.riskLevel || entity.status}
-              sx={{
-                backgroundColor:
-                  riskLevelColors[entity.riskLevel || ''] ||
-                  statusColors[entity.status || ''] ||
-                  '#e0e0e0',
-                color: 'white',
-                fontWeight: 500,
-                fontSize: 12,
-              }}
+              uppercase={false}
             />
           </Box>
         )}
@@ -262,6 +260,56 @@ const DetailSidebar: React.FC<DetailSidebarProps> = ({
           )}
         </Stack>
 
+        {/* Annotation/Note */}
+        {(entity.annotation || onEditAnnotation) && (
+          <>
+            <Divider sx={{ my: 2 }} />
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <StickyNote size={14} color="#8b5cf6" />
+                <Typography sx={{ fontSize: 13, fontWeight: 600, color: '#344054' }}>
+                  Note
+                </Typography>
+              </Box>
+              {onEditAnnotation && (
+                <Button
+                  size="small"
+                  onClick={onEditAnnotation}
+                  startIcon={<Edit3 size={12} />}
+                  sx={{
+                    fontSize: 11,
+                    color: '#667085',
+                    textTransform: 'none',
+                    minWidth: 'auto',
+                    p: '2px 8px',
+                    '&:hover': { backgroundColor: '#f3f4f6' },
+                  }}
+                >
+                  {entity.annotation ? 'Edit' : 'Add'}
+                </Button>
+              )}
+            </Box>
+            {entity.annotation ? (
+              <Box
+                sx={{
+                  p: 1.5,
+                  backgroundColor: '#faf5ff',
+                  border: '1px solid #e9d5ff',
+                  borderRadius: '4px',
+                }}
+              >
+                <Typography sx={{ fontSize: 13, color: '#344054', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                  {entity.annotation}
+                </Typography>
+              </Box>
+            ) : (
+              <Typography sx={{ fontSize: 12, color: '#9ca3af', fontStyle: 'italic' }}>
+                No note added yet
+              </Typography>
+            )}
+          </>
+        )}
+
         {/* Connected Entities */}
         {entity.connectedEntities && entity.connectedEntities.length > 0 && (
           <>
@@ -286,7 +334,7 @@ const DetailSidebar: React.FC<DetailSidebarProps> = ({
                     </Typography>
                     <Chip
                       size="small"
-                      label={connection.count}
+                      label={String(connection.count)}
                       sx={{ height: 20, fontSize: 11, backgroundColor: '#e5e7eb' }}
                     />
                   </Box>
