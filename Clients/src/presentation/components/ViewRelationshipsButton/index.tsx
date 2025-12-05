@@ -10,8 +10,9 @@
  */
 
 import React, { useState } from 'react';
-import { IconButton, Tooltip } from '@mui/material';
+import { IconButton } from '@mui/material';
 import { GitBranch } from 'lucide-react';
+import VWTooltip from '../VWTooltip';
 import EntityGraphModal, { FocusEntityType } from '../EntityGraphModal';
 
 interface ViewRelationshipsButtonProps {
@@ -44,7 +45,7 @@ const ViewRelationshipsButton: React.FC<ViewRelationshipsButtonProps> = ({
 
   return (
     <>
-      <Tooltip title={tooltipText} arrow>
+      <VWTooltip content={tooltipText} maxWidth={200}>
         <IconButton
           size={size}
           onClick={handleClick}
@@ -58,7 +59,7 @@ const ViewRelationshipsButton: React.FC<ViewRelationshipsButtonProps> = ({
         >
           <GitBranch size={iconSize} />
         </IconButton>
-      </Tooltip>
+      </VWTooltip>
 
       <EntityGraphModal
         open={modalOpen}
