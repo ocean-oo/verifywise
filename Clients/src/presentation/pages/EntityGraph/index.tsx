@@ -32,6 +32,20 @@ import {
   Menu,
   MenuItem,
   Divider as MuiDivider,
+  Select,
+  FormControl,
+  Checkbox,
+  FormControlLabel,
+  IconButton,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  List,
+  ListItem,
+  ListItemText,
+  ListItemSecondaryAction,
+  Tooltip,
 } from '@mui/material';
 import {
   Search,
@@ -42,6 +56,13 @@ import {
   X,
   Users,
   Download,
+  Save,
+  FolderOpen,
+  Trash2,
+  Flame,
+  Filter,
+  ChevronDown,
+  Sparkles,
 } from 'lucide-react';
 import { fetchEntityGraphData, EntityGraphData } from '../../../application/repository/entityGraph.repository';
 import EntityNode, { EntityType } from './EntityNode';
@@ -89,6 +110,61 @@ const nodeTypes = {
   entity: EntityNode,
 };
 
+// Relationship types for edge filtering
+const relationshipTypes = {
+  'used by': { color: '#2196F3', description: 'Model is used by a use case' },
+  'supplies': { color: '#9c27b0', description: 'Vendor supplies to a use case' },
+  'affects': { color: '#f44336', description: 'Risk affects an entity' },
+  'protects': { color: '#00bcd4', description: 'Control protects a use case' },
+  'supports': { color: '#ff9800', description: 'Evidence supports a control' },
+  'complies with': { color: '#607d8b', description: 'Model complies with framework' },
+};
+
+// Smart Query Builder options
+const queryEntityTypes = [
+  { value: 'models', label: 'all models' },
+  { value: 'vendors', label: 'all vendors' },
+  { value: 'risks', label: 'all risks' },
+  { value: 'controls', label: 'all controls' },
+  { value: 'useCases', label: 'all use cases' },
+  { value: 'evidence', label: 'all evidence' },
+];
+
+const queryConditions = [
+  { value: 'with', label: 'with' },
+  { value: 'without', label: 'without' },
+  { value: 'where', label: 'where' },
+];
+
+const queryAttributes = [
+  { value: 'risk', label: 'risk assessment', conditions: ['with', 'without'] },
+  { value: 'owner', label: 'owner', conditions: ['with', 'without'] },
+  { value: 'evidence', label: 'evidence', conditions: ['with', 'without'] },
+  { value: 'control', label: 'control', conditions: ['with', 'without'] },
+  { value: 'high_severity', label: 'high severity', conditions: ['with', 'where'] },
+  { value: 'overdue', label: 'overdue', conditions: ['where'] },
+  { value: 'pending_review', label: 'pending review', conditions: ['where'] },
+];
+
+// Saved View interface
+interface SavedView {
+  id: string;
+  name: string;
+  visibleEntities: string[];
+  visibleRelationships: string[];
+  showProblemsOnly: boolean;
+  riskHeatOverlay: boolean;
+  query?: {
+    entityType: string;
+    condition: string;
+    attribute: string;
+  };
+  createdAt: number;
+}
+
+const STORAGE_KEY = 'entityGraph_savedViews';
+const LAST_VIEW_KEY = 'entityGraph_lastView';
+
 interface ExtendedNodeData {
   label: string;
   sublabel?: string;
@@ -108,7 +184,10 @@ function generateNodesAndEdges(
   data: EntityGraphData,
   visibleEntities: string[],
   showProblemsOnly: boolean,
-  searchQuery: string
+  searchQuery: string,
+  visibleRelationships: string[],
+  riskHeatOverlay: boolean,
+  activeQuery?: { entityType: string; condition: string; attribute: string }
 ): { nodes: Node[]; edges: Edge[]; entityLookup: Map<string, Record<string, unknown>> } {
   const nodes: Node[] = [];
   const edges: Edge[] = [];
@@ -140,6 +219,91 @@ function generateNodesAndEdges(
     return label.toLowerCase().includes(query) || (sublabel?.toLowerCase().includes(query) ?? false);
   };
 
+  // Apply smart query filter
+  const matchesQuery = (entityType: string, entity: Record<string, unknown>): boolean => {
+    if (!activeQuery?.entityType || !activeQuery?.condition || !activeQuery?.attribute) return true;
+    if (activeQuery.entityType !== entityType) return true; // Only filter the selected entity type
+
+    const { condition, attribute } = activeQuery;
+
+    // Check attribute presence based on condition
+    switch (attribute) {
+      case 'risk':
+        const hasRisk = entityType === 'models'
+          ? data.risks.some(r => r.model_id === entity.id)
+          : entityType === 'vendors'
+            ? data.risks.some(r => r.vendor_id === entity.id)
+            : entityType === 'useCases'
+              ? data.risks.some(r => r.project_id === entity.id)
+              : false;
+        return condition === 'with' ? hasRisk : !hasRisk;
+
+      case 'owner':
+        const hasOwner = Boolean(entity.owner);
+        return condition === 'with' ? hasOwner : !hasOwner;
+
+      case 'evidence':
+        const hasEvidence = entityType === 'controls'
+          ? data.evidence.some(e => e.control_id === entity.id)
+          : false;
+        return condition === 'with' ? hasEvidence : !hasEvidence;
+
+      case 'control':
+        const hasControl = entityType === 'useCases'
+          ? data.controls.some(c => c.project_id === entity.id)
+          : false;
+        return condition === 'with' ? hasControl : !hasControl;
+
+      case 'high_severity':
+        const isHighSeverity = entityType === 'risks'
+          ? riskPriority[entity.risk_level as string] >= 3
+          : entityType === 'models'
+            ? data.risks.some(r => r.model_id === entity.id && riskPriority[r.risk_level] >= 3)
+            : entityType === 'vendors'
+              ? data.risks.some(r => r.vendor_id === entity.id && riskPriority[r.risk_level] >= 3)
+              : false;
+        return isHighSeverity;
+
+      case 'overdue':
+        const targetDate = entity.target_date || entity.review_date;
+        if (!targetDate) return false;
+        return new Date(targetDate as string) < new Date();
+
+      case 'pending_review':
+        const status = (entity.status || entity.review_status) as string;
+        return status?.toLowerCase().includes('pending') || status?.toLowerCase().includes('review');
+
+      default:
+        return true;
+    }
+  };
+
+  // Helper to check if edge should be visible based on relationship filter
+  const shouldShowEdge = (label: string) => visibleRelationships.includes(label);
+
+  // Calculate risk heat color for an entity
+  const getRiskHeatColor = (entityType: EntityType, entityId: number): string | undefined => {
+    if (!riskHeatOverlay) return undefined;
+
+    let maxRiskLevel = 0;
+    data.risks.forEach(r => {
+      const level = riskPriority[r.risk_level] || 0;
+      if (entityType === 'model' && r.model_id === entityId && level > maxRiskLevel) {
+        maxRiskLevel = level;
+      } else if (entityType === 'useCase' && r.project_id === entityId && level > maxRiskLevel) {
+        maxRiskLevel = level;
+      } else if (entityType === 'vendor' && r.vendor_id === entityId && level > maxRiskLevel) {
+        maxRiskLevel = level;
+      }
+    });
+
+    if (maxRiskLevel >= 4) return '#9c27b0'; // Critical - purple
+    if (maxRiskLevel >= 3) return '#f44336'; // High - red
+    if (maxRiskLevel >= 2) return '#ff9800'; // Medium - orange
+    if (maxRiskLevel >= 1) return '#8bc34a'; // Low - light green
+    return undefined;
+  };
+
   // Add Use Case nodes in a circle at the center
   if (visibleEntities.includes('useCases')) {
     regularUseCases.forEach((useCase, index) => {
@@ -149,9 +313,11 @@ function generateNodesAndEdges(
 
       if (showProblemsOnly && !useCaseHasHighRisk) return;
       if (!matchesSearch(useCase.uc_id || useCase.project_title, useCase.project_title)) return;
+      if (!matchesQuery('useCases', useCase as unknown as Record<string, unknown>)) return;
 
       const angle = (2 * Math.PI * index) / Math.max(regularUseCases.length, 1);
       const nodeId = `useCase-${useCase.id}`;
+      const heatColor = getRiskHeatColor('useCase', useCase.id);
 
       entityLookup.set(nodeId, useCase as unknown as Record<string, unknown>);
 
@@ -166,7 +332,7 @@ function generateNodesAndEdges(
           label: useCase.uc_id || useCase.project_title,
           sublabel: useCase.project_title,
           entityType: 'useCase',
-          color: useCaseHasHighRisk ? entityColors.risk : entityColors.useCase,
+          color: heatColor || (useCaseHasHighRisk ? entityColors.risk : entityColors.useCase),
           hasHighRisk: useCaseHasHighRisk,
           rawData: useCase,
         } as ExtendedNodeData,
@@ -187,9 +353,11 @@ function generateNodesAndEdges(
 
       if (showProblemsOnly && !modelHasHighRisk) return;
       if (!matchesSearch(model.model, model.provider)) return;
+      if (!matchesQuery('models', model as unknown as Record<string, unknown>)) return;
 
       const angle = (2 * Math.PI * index) / Math.max(data.models.length, 1) - Math.PI / 4;
       const nodeId = `model-${model.id}`;
+      const heatColor = getRiskHeatColor('model', model.id);
 
       entityLookup.set(nodeId, model as unknown as Record<string, unknown>);
 
@@ -204,7 +372,7 @@ function generateNodesAndEdges(
           label: model.model,
           sublabel: model.provider,
           entityType: 'model',
-          color: modelHasHighRisk ? entityColors.risk : entityColors.model,
+          color: heatColor || (modelHasHighRisk ? entityColors.risk : entityColors.model),
           status: model.status,
           hasHighRisk: modelHasHighRisk,
           rawData: model,
@@ -215,8 +383,8 @@ function generateNodesAndEdges(
       });
       createdNodeIds.add(nodeId);
 
-      // Connect models to their use cases (only if target exists)
-      if (visibleEntities.includes('useCases') && model.projects?.length) {
+      // Connect models to their use cases (only if target exists and relationship visible)
+      if (visibleEntities.includes('useCases') && model.projects?.length && shouldShowEdge('used by')) {
         model.projects.forEach((projectId) => {
           const targetId = `useCase-${projectId}`;
           if (createdNodeIds.has(targetId)) {
@@ -247,9 +415,11 @@ function generateNodesAndEdges(
 
       if (showProblemsOnly && !vendorHasHighRisk) return;
       if (!matchesSearch(vendor.vendor_name)) return;
+      if (!matchesQuery('vendors', vendor as unknown as Record<string, unknown>)) return;
 
       const angle = (2 * Math.PI * index) / Math.max(data.vendors.length, 1) + Math.PI / 4;
       const nodeId = `vendor-${vendor.id}`;
+      const heatColor = getRiskHeatColor('vendor', vendor.id);
 
       entityLookup.set(nodeId, vendor as unknown as Record<string, unknown>);
 
@@ -263,7 +433,7 @@ function generateNodesAndEdges(
         data: {
           label: vendor.vendor_name,
           entityType: 'vendor',
-          color: vendorHasHighRisk ? entityColors.risk : entityColors.vendor,
+          color: heatColor || (vendorHasHighRisk ? entityColors.risk : entityColors.vendor),
           status: vendor.review_status,
           hasHighRisk: vendorHasHighRisk,
           rawData: vendor,
@@ -274,8 +444,8 @@ function generateNodesAndEdges(
       });
       createdNodeIds.add(nodeId);
 
-      // Connect vendors to use cases (only if target exists)
-      if (visibleEntities.includes('useCases') && vendor.projects?.length) {
+      // Connect vendors to use cases (only if target exists and relationship visible)
+      if (visibleEntities.includes('useCases') && vendor.projects?.length && shouldShowEdge('supplies')) {
         vendor.projects.forEach((projectId) => {
           const targetId = `useCase-${projectId}`;
           if (createdNodeIds.has(targetId)) {
@@ -303,6 +473,7 @@ function generateNodesAndEdges(
       const isHighRisk = hasHighRisk(risk.risk_level);
       if (showProblemsOnly && !isHighRisk) return;
       if (!matchesSearch(risk.risk_name)) return;
+      if (!matchesQuery('risks', risk as unknown as Record<string, unknown>)) return;
 
       const angle = (2 * Math.PI * index) / Math.max(data.risks.length, 1);
       const nodeId = `risk-${risk.id}`;
@@ -331,53 +502,55 @@ function generateNodesAndEdges(
       });
       createdNodeIds.add(nodeId);
 
-      // Connect risks to their source entities (only if target exists)
-      if (risk.model_id && visibleEntities.includes('models')) {
-        const targetId = `model-${risk.model_id}`;
-        if (createdNodeIds.has(targetId)) {
-          edges.push({
-            id: `risk-${risk.id}-model-${risk.model_id}`,
-            source: `risk-${risk.id}`,
-            target: targetId,
-            type: 'smoothstep',
-            label: 'affects',
-            labelStyle: { fontSize: 9, fill: '#667085' },
-            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
-            style: { stroke: entityColors.risk, strokeWidth: 1.5 },
-            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
-          });
+      // Connect risks to their source entities (only if target exists and relationship visible)
+      if (shouldShowEdge('affects')) {
+        if (risk.model_id && visibleEntities.includes('models')) {
+          const targetId = `model-${risk.model_id}`;
+          if (createdNodeIds.has(targetId)) {
+            edges.push({
+              id: `risk-${risk.id}-model-${risk.model_id}`,
+              source: `risk-${risk.id}`,
+              target: targetId,
+              type: 'smoothstep',
+              label: 'affects',
+              labelStyle: { fontSize: 9, fill: '#667085' },
+              labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+              style: { stroke: entityColors.risk, strokeWidth: 1.5 },
+              markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
+            });
+          }
         }
-      }
-      if (risk.project_id && visibleEntities.includes('useCases')) {
-        const targetId = `useCase-${risk.project_id}`;
-        if (createdNodeIds.has(targetId)) {
-          edges.push({
-            id: `risk-${risk.id}-useCase-${risk.project_id}`,
-            source: `risk-${risk.id}`,
-            target: targetId,
-            type: 'smoothstep',
-            label: 'affects',
-            labelStyle: { fontSize: 9, fill: '#667085' },
-            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
-            style: { stroke: entityColors.risk, strokeWidth: 1.5 },
-            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
-          });
+        if (risk.project_id && visibleEntities.includes('useCases')) {
+          const targetId = `useCase-${risk.project_id}`;
+          if (createdNodeIds.has(targetId)) {
+            edges.push({
+              id: `risk-${risk.id}-useCase-${risk.project_id}`,
+              source: `risk-${risk.id}`,
+              target: targetId,
+              type: 'smoothstep',
+              label: 'affects',
+              labelStyle: { fontSize: 9, fill: '#667085' },
+              labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+              style: { stroke: entityColors.risk, strokeWidth: 1.5 },
+              markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
+            });
+          }
         }
-      }
-      if (risk.vendor_id && visibleEntities.includes('vendors')) {
-        const targetId = `vendor-${risk.vendor_id}`;
-        if (createdNodeIds.has(targetId)) {
-          edges.push({
-            id: `risk-${risk.id}-vendor-${risk.vendor_id}`,
-            source: `risk-${risk.id}`,
-            target: targetId,
-            type: 'smoothstep',
-            label: 'affects',
-            labelStyle: { fontSize: 9, fill: '#667085' },
-            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
-            style: { stroke: entityColors.risk, strokeWidth: 1.5 },
-            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
-          });
+        if (risk.vendor_id && visibleEntities.includes('vendors')) {
+          const targetId = `vendor-${risk.vendor_id}`;
+          if (createdNodeIds.has(targetId)) {
+            edges.push({
+              id: `risk-${risk.id}-vendor-${risk.vendor_id}`,
+              source: `risk-${risk.id}`,
+              target: targetId,
+              type: 'smoothstep',
+              label: 'affects',
+              labelStyle: { fontSize: 9, fill: '#667085' },
+              labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+              style: { stroke: entityColors.risk, strokeWidth: 1.5 },
+              markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
+            });
+          }
         }
       }
     });
@@ -389,6 +562,7 @@ function generateNodesAndEdges(
       if (!matchesSearch(control.title)) return;
       // Skip in problems-only mode (controls don't have direct risk level)
       if (showProblemsOnly) return;
+      if (!matchesQuery('controls', control as unknown as Record<string, unknown>)) return;
 
       const angle = (2 * Math.PI * index) / Math.max(data.controls.length, 1) + Math.PI / 6;
       const nodeId = `control-${control.id}`;
@@ -415,8 +589,8 @@ function generateNodesAndEdges(
       });
       createdNodeIds.add(nodeId);
 
-      // Connect controls to use cases (only if target exists)
-      if (control.project_id && visibleEntities.includes('useCases')) {
+      // Connect controls to use cases (only if target exists and relationship visible)
+      if (control.project_id && visibleEntities.includes('useCases') && shouldShowEdge('protects')) {
         const targetId = `useCase-${control.project_id}`;
         if (createdNodeIds.has(targetId)) {
           edges.push({
@@ -441,6 +615,7 @@ function generateNodesAndEdges(
       if (!matchesSearch(ev.name)) return;
       // Skip in problems-only mode (evidence doesn't have direct risk level)
       if (showProblemsOnly) return;
+      if (!matchesQuery('evidence', ev as unknown as Record<string, unknown>)) return;
 
       const angle = (2 * Math.PI * index) / Math.max(data.evidence.length, 1) + Math.PI / 3;
       const nodeId = `evidence-${ev.id}`;
@@ -466,8 +641,8 @@ function generateNodesAndEdges(
       });
       createdNodeIds.add(nodeId);
 
-      // Connect evidence to controls (only if target exists)
-      if (ev.control_id && visibleEntities.includes('controls')) {
+      // Connect evidence to controls (only if target exists and relationship visible)
+      if (ev.control_id && visibleEntities.includes('controls') && shouldShowEdge('supports')) {
         const targetId = `control-${ev.control_id}`;
         if (createdNodeIds.has(targetId)) {
           edges.push({
@@ -492,6 +667,7 @@ function generateNodesAndEdges(
       if (!matchesSearch(framework.name)) return;
       // Skip in problems-only mode (frameworks don't have direct risk level)
       if (showProblemsOnly) return;
+      if (!matchesQuery('frameworks', framework as unknown as Record<string, unknown>)) return;
 
       const angle = (2 * Math.PI * index) / Math.max(data.frameworks.length, 1) + Math.PI / 2;
       const nodeId = `framework-${framework.id}`;
@@ -518,8 +694,8 @@ function generateNodesAndEdges(
       createdNodeIds.add(nodeId);
     });
 
-    // Connect models to frameworks (only if both nodes exist)
-    if (visibleEntities.includes('models')) {
+    // Connect models to frameworks (only if both nodes exist and relationship visible)
+    if (visibleEntities.includes('models') && shouldShowEdge('complies with')) {
       data.models.forEach((model) => {
         const sourceId = `model-${model.id}`;
         if (!createdNodeIds.has(sourceId)) return;
@@ -656,8 +832,70 @@ const EntityGraphInner: React.FC = () => {
   const [pathStartNode, setPathStartNode] = useState<string | null>(null);
   const [highlightedPath, setHighlightedPath] = useState<string[]>([]);
 
+  // Phase 3: Query & Filters state
+  const [visibleRelationships, setVisibleRelationships] = useState<string[]>(
+    Object.keys(relationshipTypes)
+  );
+  const [riskHeatOverlay, setRiskHeatOverlay] = useState(false);
+  const [activeQuery, setActiveQuery] = useState<{
+    entityType: string;
+    condition: string;
+    attribute: string;
+  } | undefined>(undefined);
+  const [queryEntityType, setQueryEntityType] = useState('');
+  const [queryCondition, setQueryCondition] = useState('');
+  const [queryAttribute, setQueryAttribute] = useState('');
+  const [savedViews, setSavedViews] = useState<SavedView[]>([]);
+  const [saveViewDialogOpen, setSaveViewDialogOpen] = useState(false);
+  const [loadViewDialogOpen, setLoadViewDialogOpen] = useState(false);
+  const [newViewName, setNewViewName] = useState('');
+  const [showFiltersPanel, setShowFiltersPanel] = useState(false);
+
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const { fitView } = useReactFlow();
+
+  // Load saved views from localStorage
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        setSavedViews(JSON.parse(stored));
+      }
+      // Restore last view on mount
+      const lastView = localStorage.getItem(LAST_VIEW_KEY);
+      if (lastView) {
+        const view = JSON.parse(lastView) as SavedView;
+        setVisibleEntities(view.visibleEntities);
+        setVisibleRelationships(view.visibleRelationships);
+        setShowProblemsOnly(view.showProblemsOnly);
+        setRiskHeatOverlay(view.riskHeatOverlay);
+        if (view.query) {
+          setActiveQuery(view.query);
+          setQueryEntityType(view.query.entityType);
+          setQueryCondition(view.query.condition);
+          setQueryAttribute(view.query.attribute);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load saved views:', e);
+    }
+  }, []);
+
+  // Save current view state to localStorage for restoration
+  useEffect(() => {
+    const currentView: Partial<SavedView> = {
+      visibleEntities,
+      visibleRelationships,
+      showProblemsOnly,
+      riskHeatOverlay,
+      query: activeQuery,
+    };
+    try {
+      localStorage.setItem(LAST_VIEW_KEY, JSON.stringify(currentView));
+    } catch (e) {
+      console.error('Failed to save last view:', e);
+    }
+  }, [visibleEntities, visibleRelationships, showProblemsOnly, riskHeatOverlay, activeQuery]);
 
   // Fetch data on mount with progress tracking
   useEffect(() => {
@@ -688,7 +926,10 @@ const EntityGraphInner: React.FC = () => {
         entityData,
         visibleEntities,
         showProblemsOnly,
-        searchQuery
+        searchQuery,
+        visibleRelationships,
+        riskHeatOverlay,
+        activeQuery
       );
       setNodes(newNodes);
       setEdges(newEdges);
@@ -700,7 +941,7 @@ const EntityGraphInner: React.FC = () => {
       // Cleanup timeout on unmount or re-render
       return () => clearTimeout(timeoutId);
     }
-  }, [entityData, visibleEntities, showProblemsOnly, searchQuery, setNodes, setEdges, fitView]);
+  }, [entityData, visibleEntities, showProblemsOnly, searchQuery, visibleRelationships, riskHeatOverlay, activeQuery, setNodes, setEdges, fitView]);
 
   const handleVisibilityChange = useCallback(
     (_event: React.MouseEvent<HTMLElement>, newVisibility: string[]) => {
@@ -848,6 +1089,81 @@ const EntityGraphInner: React.FC = () => {
     },
     [nodes, handleNodeClick]
   );
+
+  // Phase 3: Query handlers
+  const handleApplyQuery = useCallback(() => {
+    if (queryEntityType && queryCondition && queryAttribute) {
+      setActiveQuery({ entityType: queryEntityType, condition: queryCondition, attribute: queryAttribute });
+    }
+  }, [queryEntityType, queryCondition, queryAttribute]);
+
+  const handleClearQuery = useCallback(() => {
+    setActiveQuery(undefined);
+    setQueryEntityType('');
+    setQueryCondition('');
+    setQueryAttribute('');
+  }, []);
+
+  // Phase 3: Saved views handlers
+  const handleSaveView = useCallback(() => {
+    if (!newViewName.trim()) return;
+
+    const newView: SavedView = {
+      id: `view-${Date.now()}`,
+      name: newViewName.trim(),
+      visibleEntities,
+      visibleRelationships,
+      showProblemsOnly,
+      riskHeatOverlay,
+      query: activeQuery,
+      createdAt: Date.now(),
+    };
+
+    const updatedViews = [...savedViews, newView];
+    setSavedViews(updatedViews);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedViews));
+    } catch (e) {
+      console.error('Failed to save view:', e);
+    }
+    setNewViewName('');
+    setSaveViewDialogOpen(false);
+  }, [newViewName, visibleEntities, visibleRelationships, showProblemsOnly, riskHeatOverlay, activeQuery, savedViews]);
+
+  const handleLoadView = useCallback((view: SavedView) => {
+    setVisibleEntities(view.visibleEntities);
+    setVisibleRelationships(view.visibleRelationships);
+    setShowProblemsOnly(view.showProblemsOnly);
+    setRiskHeatOverlay(view.riskHeatOverlay);
+    if (view.query) {
+      setActiveQuery(view.query);
+      setQueryEntityType(view.query.entityType);
+      setQueryCondition(view.query.condition);
+      setQueryAttribute(view.query.attribute);
+    } else {
+      handleClearQuery();
+    }
+    setLoadViewDialogOpen(false);
+  }, [handleClearQuery]);
+
+  const handleDeleteView = useCallback((viewId: string) => {
+    const updatedViews = savedViews.filter(v => v.id !== viewId);
+    setSavedViews(updatedViews);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedViews));
+    } catch (e) {
+      console.error('Failed to delete view:', e);
+    }
+  }, [savedViews]);
+
+  // Phase 3: Relationship toggle handler
+  const handleRelationshipToggle = useCallback((relationship: string) => {
+    setVisibleRelationships(prev =>
+      prev.includes(relationship)
+        ? prev.filter(r => r !== relationship)
+        : [...prev, relationship]
+    );
+  }, []);
 
   // Entity counts for legend
   const entityCounts = useMemo(() => {
@@ -1126,6 +1442,207 @@ const EntityGraphInner: React.FC = () => {
             >
               {editMode ? 'Exit edit mode' : 'Edit mode'}
             </Button>
+
+            {/* Phase 3: Risk heat overlay */}
+            <MuiDivider sx={{ my: 1.5 }} />
+            <Box sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              p: 1,
+              backgroundColor: riskHeatOverlay ? '#fef3f2' : '#f9fafb',
+              borderRadius: '4px',
+              border: `1px solid ${riskHeatOverlay ? '#fecaca' : '#e5e7eb'}`,
+            }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Flame size={14} color={riskHeatOverlay ? '#dc2626' : '#667085'} />
+                <Typography sx={{ fontSize: 12, color: riskHeatOverlay ? '#dc2626' : '#344054' }}>
+                  Risk heat overlay
+                </Typography>
+              </Box>
+              <Switch
+                size="small"
+                checked={riskHeatOverlay}
+                onChange={(e) => setRiskHeatOverlay(e.target.checked)}
+              />
+            </Box>
+
+            {/* Phase 3: Relationship filters toggle */}
+            <Button
+              variant="outlined"
+              size="small"
+              fullWidth
+              startIcon={<Filter size={14} />}
+              endIcon={<ChevronDown size={14} />}
+              onClick={() => setShowFiltersPanel(!showFiltersPanel)}
+              sx={{
+                mt: 1,
+                textTransform: 'none',
+                height: 34,
+                fontSize: 12,
+                borderColor: '#d0d5dd',
+                color: '#344054',
+                justifyContent: 'space-between',
+                '&:hover': { borderColor: '#9ca3af', backgroundColor: '#f9fafb' },
+              }}
+            >
+              Relationship filters ({visibleRelationships.length}/{Object.keys(relationshipTypes).length})
+            </Button>
+
+            {/* Relationship filters panel */}
+            {showFiltersPanel && (
+              <Box sx={{ mt: 1, p: 1, backgroundColor: '#f9fafb', borderRadius: '4px', border: '1px solid #e5e7eb' }}>
+                {Object.entries(relationshipTypes).map(([rel, info]) => (
+                  <FormControlLabel
+                    key={rel}
+                    control={
+                      <Checkbox
+                        size="small"
+                        checked={visibleRelationships.includes(rel)}
+                        onChange={() => handleRelationshipToggle(rel)}
+                        sx={{ py: 0.25 }}
+                      />
+                    }
+                    label={
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: info.color }} />
+                        <Typography sx={{ fontSize: 11 }}>{rel}</Typography>
+                      </Box>
+                    }
+                    sx={{ ml: 0, display: 'flex' }}
+                  />
+                ))}
+              </Box>
+            )}
+
+            {/* Phase 3: Save/Load views */}
+            <Box sx={{ display: 'flex', gap: 1, mt: 1.5 }}>
+              <Tooltip title="Save current view">
+                <Button
+                  variant="outlined"
+                  size="small"
+                  onClick={() => setSaveViewDialogOpen(true)}
+                  sx={{
+                    flex: 1,
+                    textTransform: 'none',
+                    height: 34,
+                    fontSize: 11,
+                    borderColor: '#d0d5dd',
+                    color: '#344054',
+                    '&:hover': { borderColor: '#9ca3af', backgroundColor: '#f9fafb' },
+                  }}
+                >
+                  <Save size={14} style={{ marginRight: 4 }} />
+                  Save
+                </Button>
+              </Tooltip>
+              <Tooltip title="Load saved view">
+                <Button
+                  variant="outlined"
+                  size="small"
+                  onClick={() => setLoadViewDialogOpen(true)}
+                  disabled={savedViews.length === 0}
+                  sx={{
+                    flex: 1,
+                    textTransform: 'none',
+                    height: 34,
+                    fontSize: 11,
+                    borderColor: '#d0d5dd',
+                    color: '#344054',
+                    '&:hover': { borderColor: '#9ca3af', backgroundColor: '#f9fafb' },
+                  }}
+                >
+                  <FolderOpen size={14} style={{ marginRight: 4 }} />
+                  Load ({savedViews.length})
+                </Button>
+              </Tooltip>
+            </Box>
+          </Box>
+        </Panel>
+
+        {/* Phase 3: Smart Query Builder Panel */}
+        <Panel position="top-center">
+          <Box sx={{
+            backgroundColor: 'white',
+            p: 1.5,
+            borderRadius: '4px',
+            border: '1px solid #d0d5dd',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+          }}>
+            <Sparkles size={16} color="#13715B" />
+            <Typography sx={{ fontSize: 12, color: '#667085', whiteSpace: 'nowrap' }}>Show me</Typography>
+            <FormControl size="small" sx={{ minWidth: 120 }}>
+              <Select
+                value={queryEntityType}
+                onChange={(e) => {
+                  setQueryEntityType(e.target.value);
+                  setQueryCondition('');
+                  setQueryAttribute('');
+                }}
+                displayEmpty
+                sx={{ fontSize: 12, height: 30 }}
+              >
+                <MenuItem value="" sx={{ fontSize: 12 }}><em>entity type</em></MenuItem>
+                {queryEntityTypes.map(et => (
+                  <MenuItem key={et.value} value={et.value} sx={{ fontSize: 12 }}>{et.label}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <FormControl size="small" sx={{ minWidth: 90 }}>
+              <Select
+                value={queryCondition}
+                onChange={(e) => {
+                  setQueryCondition(e.target.value);
+                  setQueryAttribute('');
+                }}
+                displayEmpty
+                disabled={!queryEntityType}
+                sx={{ fontSize: 12, height: 30 }}
+              >
+                <MenuItem value="" sx={{ fontSize: 12 }}><em>condition</em></MenuItem>
+                {queryConditions.map(c => (
+                  <MenuItem key={c.value} value={c.value} sx={{ fontSize: 12 }}>{c.label}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <FormControl size="small" sx={{ minWidth: 130 }}>
+              <Select
+                value={queryAttribute}
+                onChange={(e) => setQueryAttribute(e.target.value)}
+                displayEmpty
+                disabled={!queryCondition}
+                sx={{ fontSize: 12, height: 30 }}
+              >
+                <MenuItem value="" sx={{ fontSize: 12 }}><em>attribute</em></MenuItem>
+                {queryAttributes
+                  .filter(a => a.conditions.includes(queryCondition))
+                  .map(a => (
+                    <MenuItem key={a.value} value={a.value} sx={{ fontSize: 12 }}>{a.label}</MenuItem>
+                  ))}
+              </Select>
+            </FormControl>
+            <Button
+              variant="contained"
+              size="small"
+              onClick={handleApplyQuery}
+              disabled={!queryEntityType || !queryCondition || !queryAttribute}
+              sx={{
+                textTransform: 'none',
+                height: 30,
+                fontSize: 11,
+                backgroundColor: '#13715B',
+                '&:hover': { backgroundColor: '#0f5a48' },
+              }}
+            >
+              Apply
+            </Button>
+            {activeQuery && (
+              <IconButton size="small" onClick={handleClearQuery} sx={{ p: 0.5 }}>
+                <X size={14} />
+              </IconButton>
+            )}
           </Box>
         </Panel>
 
@@ -1311,6 +1828,89 @@ const EntityGraphInner: React.FC = () => {
         onClose={handleCloseSidebar}
         onNavigateToEntity={handleNavigateToEntity}
       />
+
+      {/* Phase 3: Save View Dialog */}
+      <Dialog open={saveViewDialogOpen} onClose={() => setSaveViewDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontSize: 16, fontWeight: 600 }}>Save current view</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            size="small"
+            label="View name"
+            value={newViewName}
+            onChange={(e) => setNewViewName(e.target.value)}
+            sx={{ mt: 1 }}
+            onKeyPress={(e) => e.key === 'Enter' && handleSaveView()}
+          />
+          <Typography sx={{ fontSize: 11, color: '#667085', mt: 1 }}>
+            This will save your current entity visibility, relationship filters, and query settings.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSaveViewDialogOpen(false)} sx={{ textTransform: 'none', color: '#667085' }}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSaveView}
+            variant="contained"
+            disabled={!newViewName.trim()}
+            sx={{ textTransform: 'none', backgroundColor: '#13715B', '&:hover': { backgroundColor: '#0f5a48' } }}
+          >
+            Save view
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Phase 3: Load View Dialog */}
+      <Dialog open={loadViewDialogOpen} onClose={() => setLoadViewDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontSize: 16, fontWeight: 600 }}>Load saved view</DialogTitle>
+        <DialogContent sx={{ p: 0 }}>
+          {savedViews.length === 0 ? (
+            <Box sx={{ p: 3, textAlign: 'center' }}>
+              <Typography sx={{ fontSize: 13, color: '#667085' }}>No saved views yet</Typography>
+            </Box>
+          ) : (
+            <List dense>
+              {savedViews.map((view) => (
+                <ListItem
+                  key={view.id}
+                  sx={{
+                    borderBottom: '1px solid #e5e7eb',
+                    '&:hover': { backgroundColor: '#f9fafb' },
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => handleLoadView(view)}
+                >
+                  <ListItemText
+                    primary={view.name}
+                    secondary={`Created ${new Date(view.createdAt).toLocaleDateString()}`}
+                    primaryTypographyProps={{ sx: { fontSize: 13, fontWeight: 500 } }}
+                    secondaryTypographyProps={{ sx: { fontSize: 11 } }}
+                  />
+                  <ListItemSecondaryAction>
+                    <IconButton
+                      edge="end"
+                      size="small"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteView(view.id);
+                      }}
+                    >
+                      <Trash2 size={14} color="#667085" />
+                    </IconButton>
+                  </ListItemSecondaryAction>
+                </ListItem>
+              ))}
+            </List>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLoadViewDialogOpen(false)} sx={{ textTransform: 'none', color: '#667085' }}>
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };
