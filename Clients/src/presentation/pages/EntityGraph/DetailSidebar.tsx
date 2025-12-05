@@ -18,6 +18,18 @@ import {
   ChevronRight,
   StickyNote,
   Edit3,
+  Shield,
+  Target,
+  Clock,
+  FileText,
+  Building2,
+  Globe,
+  Activity,
+  CheckCircle2,
+  AlertCircle,
+  BarChart3,
+  Layers,
+  Tag,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -86,6 +98,49 @@ const statusColors: Record<string, string> = {
   'Reviewed': '#4caf50',
   'Requires follow-up': '#f44336',
 };
+
+// Helper function to format dates
+const formatDate = (dateValue: unknown): string => {
+  if (!dateValue) return '';
+  try {
+    const date = new Date(String(dateValue));
+    if (isNaN(date.getTime())) return String(dateValue);
+    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  } catch {
+    return String(dateValue);
+  }
+};
+
+// Helper component for inline detail rows
+const DetailRow: React.FC<{
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  isChip?: boolean;
+}> = ({ icon, label, value, isChip }) => (
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Box sx={{ color: '#667085', flexShrink: 0 }}>{icon}</Box>
+    <Typography sx={{ fontSize: 13, color: '#667085', flexShrink: 0 }}>{label}:</Typography>
+    {isChip ? (
+      <Chip label={value} size="small" uppercase={false} />
+    ) : (
+      <Typography sx={{ fontSize: 13, color: '#344054', wordBreak: 'break-word' }}>
+        {value}
+      </Typography>
+    )}
+  </Box>
+);
+
+// Helper component for multi-line text details
+const DetailText: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <Box>
+    <Typography sx={{ fontSize: 13, color: '#667085', mb: 0.5 }}>{label}:</Typography>
+    <Typography sx={{ fontSize: 13, color: '#344054', lineHeight: 1.5 }}>
+      {value.substring(0, 200)}
+      {value.length > 200 ? '...' : ''}
+    </Typography>
+  </Box>
+);
 
 const DetailSidebar: React.FC<DetailSidebarProps> = ({
   entity,
@@ -201,62 +256,215 @@ const DetailSidebar: React.FC<DetailSidebarProps> = ({
 
         <Divider sx={{ my: 2 }} />
 
-        {/* Quick Info */}
+        {/* Entity-Specific Details */}
         <Typography sx={{ fontSize: 13, fontWeight: 600, color: '#344054', mb: 1.5 }}>
           Details
         </Typography>
 
         <Stack spacing={1.5}>
-          {Boolean(rawData.owner) && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <User size={14} color="#667085" />
-              <Typography sx={{ fontSize: 13, color: '#667085' }}>Owner:</Typography>
-              <Typography sx={{ fontSize: 13, color: '#344054' }}>
-                {String(rawData.owner)}
-              </Typography>
-            </Box>
+          {/* USE CASE Details */}
+          {entity.entityType === 'useCase' && (
+            <>
+              {Boolean(rawData.uc_id) && (
+                <DetailRow icon={<Tag size={14} />} label="UC ID" value={String(rawData.uc_id)} />
+              )}
+              {Boolean(rawData.ai_risk_classification) && (
+                <DetailRow icon={<Shield size={14} />} label="AI risk" value={String(rawData.ai_risk_classification)} isChip />
+              )}
+              {Boolean(rawData.type_of_high_risk_role) && (
+                <DetailRow icon={<User size={14} />} label="Role" value={String(rawData.type_of_high_risk_role).replace(/_/g, ' ')} />
+              )}
+              {Boolean(rawData.start_date) && (
+                <DetailRow icon={<Calendar size={14} />} label="Start date" value={formatDate(rawData.start_date)} />
+              )}
+              {Boolean(rawData.last_updated) && (
+                <DetailRow icon={<Clock size={14} />} label="Last updated" value={formatDate(rawData.last_updated)} />
+              )}
+              {Boolean(rawData.target_industry) && (
+                <DetailRow icon={<Building2 size={14} />} label="Industry" value={String(rawData.target_industry)} />
+              )}
+              {Boolean(rawData.goal) && (
+                <DetailText label="Goal" value={String(rawData.goal)} />
+              )}
+              {(rawData.doneSubcontrols !== undefined && rawData.totalSubcontrols !== undefined) && (
+                <DetailRow icon={<CheckCircle2 size={14} />} label="Subcontrols" value={`${rawData.doneSubcontrols}/${rawData.totalSubcontrols}`} />
+              )}
+              {(rawData.answeredAssessments !== undefined && rawData.totalAssessments !== undefined) && (
+                <DetailRow icon={<FileText size={14} />} label="Assessments" value={`${rawData.answeredAssessments}/${rawData.totalAssessments}`} />
+              )}
+            </>
           )}
 
-          {Boolean(rawData.target_date) && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Calendar size={14} color="#667085" />
-              <Typography sx={{ fontSize: 13, color: '#667085' }}>Target date:</Typography>
-              <Typography sx={{ fontSize: 13, color: '#344054' }}>
-                {new Date(String(rawData.target_date)).toLocaleDateString()}
-              </Typography>
-            </Box>
+          {/* MODEL Details */}
+          {entity.entityType === 'model' && (
+            <>
+              {Boolean(rawData.provider) && (
+                <DetailRow icon={<Building2 size={14} />} label="Provider" value={String(rawData.provider)} />
+              )}
+              {Boolean(rawData.version) && (
+                <DetailRow icon={<Tag size={14} />} label="Version" value={String(rawData.version)} />
+              )}
+              {Boolean(rawData.approver) && (
+                <DetailRow icon={<User size={14} />} label="Approver" value={String(rawData.approver)} />
+              )}
+              {Boolean(rawData.capabilities) && (
+                <DetailText label="Capabilities" value={String(rawData.capabilities)} />
+              )}
+              {rawData.security_assessment !== undefined && (
+                <DetailRow icon={<Shield size={14} />} label="Security assessed" value={rawData.security_assessment ? 'Yes' : 'No'} />
+              )}
+              {Boolean(rawData.status_date) && (
+                <DetailRow icon={<Calendar size={14} />} label="Status date" value={formatDate(rawData.status_date)} />
+              )}
+              {Boolean(rawData.created_at) && (
+                <DetailRow icon={<Clock size={14} />} label="Created" value={formatDate(rawData.created_at)} />
+              )}
+            </>
           )}
 
-          {Boolean(rawData.review_date) && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Calendar size={14} color="#667085" />
-              <Typography sx={{ fontSize: 13, color: '#667085' }}>Review date:</Typography>
-              <Typography sx={{ fontSize: 13, color: '#344054' }}>
-                {new Date(String(rawData.review_date)).toLocaleDateString()}
-              </Typography>
-            </Box>
+          {/* VENDOR Details */}
+          {entity.entityType === 'vendor' && (
+            <>
+              {Boolean(rawData.vendor_provides) && (
+                <DetailText label="Provides" value={String(rawData.vendor_provides)} />
+              )}
+              {Boolean(rawData.website) && (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Globe size={14} color="#667085" />
+                  <Typography sx={{ fontSize: 13, color: '#667085' }}>Website:</Typography>
+                  <Typography
+                    component="a"
+                    href={String(rawData.website).startsWith('http') ? String(rawData.website) : `https://${rawData.website}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    sx={{ fontSize: 13, color: '#13715B', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}
+                  >
+                    {String(rawData.website).replace(/^https?:\/\//, '').substring(0, 30)}
+                  </Typography>
+                </Box>
+              )}
+              {Boolean(rawData.vendor_contact_person) && (
+                <DetailRow icon={<User size={14} />} label="Contact" value={String(rawData.vendor_contact_person)} />
+              )}
+              {Boolean(rawData.review_date) && (
+                <DetailRow icon={<Calendar size={14} />} label="Review date" value={formatDate(rawData.review_date)} />
+              )}
+              {Boolean(rawData.review_result) && (
+                <DetailText label="Review result" value={String(rawData.review_result)} />
+              )}
+              {Boolean(rawData.data_sensitivity) && (
+                <DetailRow icon={<Shield size={14} />} label="Data sensitivity" value={String(rawData.data_sensitivity)} isChip />
+              )}
+              {Boolean(rawData.business_criticality) && (
+                <DetailRow icon={<Activity size={14} />} label="Business criticality" value={String(rawData.business_criticality)} isChip />
+              )}
+              {Boolean(rawData.regulatory_exposure) && (
+                <DetailRow icon={<AlertCircle size={14} />} label="Regulatory exposure" value={String(rawData.regulatory_exposure)} isChip />
+              )}
+              {rawData.risk_score !== undefined && rawData.risk_score !== null && (
+                <DetailRow icon={<BarChart3 size={14} />} label="Risk score" value={String(rawData.risk_score)} />
+              )}
+            </>
           )}
 
-          {Boolean(rawData.provider) && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <LinkIcon size={14} color="#667085" />
-              <Typography sx={{ fontSize: 13, color: '#667085' }}>Provider:</Typography>
-              <Typography sx={{ fontSize: 13, color: '#344054' }}>
-                {String(rawData.provider)}
-              </Typography>
-            </Box>
+          {/* RISK Details */}
+          {entity.entityType === 'risk' && (
+            <>
+              {Boolean(rawData.risk_owner) && (
+                <DetailRow icon={<User size={14} />} label="Owner" value={String(rawData.risk_owner)} />
+              )}
+              {Boolean(rawData.ai_lifecycle_phase) && (
+                <DetailRow icon={<Layers size={14} />} label="Lifecycle phase" value={String(rawData.ai_lifecycle_phase)} />
+              )}
+              {Boolean(rawData.likelihood) && (
+                <DetailRow icon={<Target size={14} />} label="Likelihood" value={String(rawData.likelihood)} isChip />
+              )}
+              {Boolean(rawData.severity) && (
+                <DetailRow icon={<AlertTriangle size={14} />} label="Severity" value={String(rawData.severity)} isChip />
+              )}
+              {Boolean(rawData.impact) && (
+                <DetailRow icon={<Activity size={14} />} label="Impact" value={String(rawData.impact)} isChip />
+              )}
+              {Boolean(rawData.mitigation_status) && (
+                <DetailRow icon={<CheckCircle2 size={14} />} label="Mitigation" value={String(rawData.mitigation_status)} isChip />
+              )}
+              {Boolean(rawData.deadline) && (
+                <DetailRow icon={<Calendar size={14} />} label="Deadline" value={formatDate(rawData.deadline)} />
+              )}
+              {Boolean(rawData.approval_status) && (
+                <DetailRow icon={<Shield size={14} />} label="Approval" value={String(rawData.approval_status)} />
+              )}
+              {Boolean(rawData.risk_description) && (
+                <DetailText label="Description" value={String(rawData.risk_description)} />
+              )}
+              {/* Vendor risk specific */}
+              {Boolean(rawData.impact_description) && (
+                <DetailText label="Impact description" value={String(rawData.impact_description)} />
+              )}
+              {Boolean(rawData.action_plan) && (
+                <DetailText label="Action plan" value={String(rawData.action_plan)} />
+              )}
+            </>
           )}
 
-          {Boolean(rawData.description) && (
-            <Box>
-              <Typography sx={{ fontSize: 13, color: '#667085', mb: 0.5 }}>
-                Description:
-              </Typography>
-              <Typography sx={{ fontSize: 13, color: '#344054', lineHeight: 1.5 }}>
-                {String(rawData.description).substring(0, 200)}
-                {String(rawData.description).length > 200 ? '...' : ''}
-              </Typography>
-            </Box>
+          {/* CONTROL Details */}
+          {entity.entityType === 'control' && (
+            <>
+              {Boolean(rawData.description) && (
+                <DetailText label="Description" value={String(rawData.description)} />
+              )}
+              {Boolean(rawData.risk_review) && (
+                <DetailRow icon={<Shield size={14} />} label="Risk review" value={String(rawData.risk_review)} isChip />
+              )}
+              {Boolean(rawData.due_date) && (
+                <DetailRow icon={<Calendar size={14} />} label="Due date" value={formatDate(rawData.due_date)} />
+              )}
+              {(rawData.numberOfDoneSubcontrols !== undefined && rawData.numberOfSubcontrols !== undefined) && (
+                <DetailRow icon={<CheckCircle2 size={14} />} label="Subcontrols" value={`${rawData.numberOfDoneSubcontrols}/${rawData.numberOfSubcontrols}`} />
+              )}
+              {Boolean(rawData.implementation_details) && (
+                <DetailText label="Implementation" value={String(rawData.implementation_details)} />
+              )}
+            </>
+          )}
+
+          {/* EVIDENCE Details */}
+          {entity.entityType === 'evidence' && (
+            <>
+              {Boolean(rawData.evidence_type) && (
+                <DetailRow icon={<Tag size={14} />} label="Type" value={String(rawData.evidence_type)} />
+              )}
+              {Boolean(rawData.description) && (
+                <DetailText label="Description" value={String(rawData.description)} />
+              )}
+              {rawData.file_count !== undefined && (
+                <DetailRow icon={<FileText size={14} />} label="Files" value={String(rawData.file_count)} />
+              )}
+              {Boolean(rawData.expiry_date) && (
+                <DetailRow icon={<Calendar size={14} />} label="Expiry date" value={formatDate(rawData.expiry_date)} />
+              )}
+              {Array.isArray(rawData.mapped_model_ids) && rawData.mapped_model_ids.length > 0 && (
+                <DetailRow icon={<LinkIcon size={14} />} label="Linked models" value={String(rawData.mapped_model_ids.length)} />
+              )}
+              {Boolean(rawData.created_at) && (
+                <DetailRow icon={<Clock size={14} />} label="Created" value={formatDate(rawData.created_at)} />
+              )}
+            </>
+          )}
+
+          {/* FRAMEWORK Details */}
+          {entity.entityType === 'framework' && (
+            <>
+              {Boolean(rawData.description) && (
+                <DetailText label="Description" value={String(rawData.description)} />
+              )}
+              {rawData.is_organizational !== undefined && (
+                <DetailRow icon={<Building2 size={14} />} label="Organizational" value={rawData.is_organizational ? 'Yes' : 'No'} />
+              )}
+              {Boolean(rawData.created_at) && (
+                <DetailRow icon={<Clock size={14} />} label="Created" value={formatDate(rawData.created_at)} />
+              )}
+            </>
           )}
         </Stack>
 
