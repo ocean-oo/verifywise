@@ -254,10 +254,8 @@ const DetailSidebar: React.FC<DetailSidebarProps> = ({
           </Box>
         )}
 
-        <Divider sx={{ my: 2 }} />
-
         {/* Entity-Specific Details */}
-        <Typography sx={{ fontSize: 13, fontWeight: 600, color: '#344054', mb: 1.5 }}>
+        <Typography sx={{ fontSize: 13, fontWeight: 600, color: '#344054', mb: 1.5, mt: 2 }}>
           Details
         </Typography>
 
