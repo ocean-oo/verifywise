@@ -1372,10 +1372,49 @@ const EntityGraphInner: React.FC = () => {
   const hasFocusedOnEntity = useRef(false);
   const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
 
+  // Reset focus flag when focus entity changes
+  useEffect(() => {
+    if (focusEntity) {
+      hasFocusedOnEntity.current = false;
+    }
+  }, [focusEntity?.id]);
+
+  // Ensure the focused entity type is visible and clear blocking filters
+  useEffect(() => {
+    if (focusEntity?.type) {
+      const entityTypeMap: Record<string, string> = {
+        model: 'models',
+        vendor: 'vendors',
+        risk: 'risks',
+        control: 'controls',
+        useCase: 'useCases',
+        evidence: 'evidence',
+      };
+      const pluralType = entityTypeMap[focusEntity.type];
+      if (pluralType) {
+        // Use functional update to avoid dependency on visibleEntities
+        setVisibleEntities(prev =>
+          prev.includes(pluralType) ? prev : [...prev, pluralType]
+        );
+      }
+      // Clear filters that might hide the focused entity
+      setShowProblemsOnly(false);
+      setShowGapsOnly(false);
+      setSearchQuery('');
+    }
+  }, [focusEntity?.type]);
+
   // Focus on specific entity when provided via context (from modal)
   useEffect(() => {
     if (focusEntity && !loading && nodes.length > 0 && !hasFocusedOnEntity.current) {
-      const targetNode = nodes.find(n => n.id === focusEntity.id);
+      // Try exact match first, then partial match
+      let targetNode = nodes.find(n => n.id === focusEntity.id);
+
+      // If not found, try finding by starting with the entity type and ID
+      if (!targetNode) {
+        targetNode = nodes.find(n => n.id.startsWith(`${focusEntity.type}-`) && n.id.includes(focusEntity.id.split('-')[1]));
+      }
+
       if (targetNode) {
         // Wait for layout to complete, then center on the node
         setTimeout(() => {
@@ -1387,7 +1426,7 @@ const EntityGraphInner: React.FC = () => {
           hasFocusedOnEntity.current = true;
 
           // Highlight the focused node
-          setHighlightedNodeId(focusEntity.id);
+          setHighlightedNodeId(targetNode.id);
 
           // Remove highlight after 1.5 seconds
           setTimeout(() => {
