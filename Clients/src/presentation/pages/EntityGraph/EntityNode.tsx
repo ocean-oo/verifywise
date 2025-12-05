@@ -2,32 +2,39 @@ import React, { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Box, Typography, Tooltip } from '@mui/material';
 import {
-  Folder,
-  Cpu,
+  FolderTree,
+  List,
   AlertTriangle,
   Building2,
   Shield,
-  FileWarning,
+  FileText,
   BookOpen,
+  User,
 } from 'lucide-react';
+
+export type EntityType = 'useCase' | 'model' | 'risk' | 'vendor' | 'control' | 'evidence' | 'framework' | 'user';
 
 interface EntityNodeData {
   label: string;
   sublabel?: string;
-  entityType: 'project' | 'model' | 'modelRisk' | 'vendor' | 'vendorRisk' | 'projectRisk' | 'framework';
+  entityType: EntityType;
   color: string;
   status?: string;
   riskLevel?: string;
+  riskSource?: 'model' | 'project' | 'vendor';
+  reviewDate?: string;
+  evidenceCount?: number;
 }
 
-const entityIcons = {
-  project: Folder,
-  model: Cpu,
-  modelRisk: AlertTriangle,
+const entityIcons: Record<EntityType, React.ComponentType<{ size?: number; color?: string }>> = {
+  useCase: FolderTree,
+  model: List,
+  risk: AlertTriangle,
   vendor: Building2,
-  vendorRisk: Shield,
-  projectRisk: FileWarning,
+  control: Shield,
+  evidence: FileText,
   framework: BookOpen,
+  user: User,
 };
 
 const riskLevelColors: Record<string, string> = {
@@ -44,8 +51,8 @@ const riskLevelColors: Record<string, string> = {
 
 const EntityNode: React.FC<NodeProps> = ({ data, sourcePosition, targetPosition }) => {
   const nodeData = data as unknown as EntityNodeData;
-  const IconComponent = entityIcons[nodeData.entityType] || Folder;
-  const isRiskNode = ['modelRisk', 'vendorRisk', 'projectRisk'].includes(nodeData.entityType);
+  const IconComponent = entityIcons[nodeData.entityType] || FolderTree;
+  const isRiskNode = nodeData.entityType === 'risk';
   const riskColor = nodeData.riskLevel ? riskLevelColors[nodeData.riskLevel] : undefined;
 
   return (

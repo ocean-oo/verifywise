@@ -19,14 +19,17 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
+import { EntityType } from './EntityNode';
+
 export interface EntityDetails {
   id: string;
-  entityType: 'project' | 'model' | 'modelRisk' | 'vendor' | 'vendorRisk' | 'projectRisk' | 'framework';
+  entityType: EntityType;
   label: string;
   sublabel?: string;
   color: string;
   status?: string;
   riskLevel?: string;
+  riskSource?: 'model' | 'project' | 'vendor';
   // Extended data from API
   rawData?: Record<string, unknown>;
   connectedEntities?: {
@@ -42,24 +45,26 @@ interface DetailSidebarProps {
   onNavigateToEntity: (entityType: string, id: string) => void;
 }
 
-const entityTypeLabels: Record<string, string> = {
-  project: 'Use case',
+const entityTypeLabels: Record<EntityType, string> = {
+  useCase: 'Use case',
   model: 'Model',
-  modelRisk: 'Model risk',
+  risk: 'Risk',
   vendor: 'Vendor',
-  vendorRisk: 'Vendor risk',
-  projectRisk: 'Project risk',
+  control: 'Control',
+  evidence: 'Evidence',
   framework: 'Framework',
+  user: 'User',
 };
 
-const entityRoutes: Record<string, string> = {
-  project: '/project-view',
+const entityRoutes: Record<EntityType, string> = {
+  useCase: '/project-view',
   model: '/model-inventory',
-  modelRisk: '/model-inventory',
+  risk: '/risk-management',
   vendor: '/vendors',
-  vendorRisk: '/vendors',
-  projectRisk: '/risk-management',
+  control: '/controls',
+  evidence: '/file-manager',
   framework: '/framework',
+  user: '/settings',
 };
 
 const riskLevelColors: Record<string, string> = {

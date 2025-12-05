@@ -16,21 +16,45 @@ import {
   ReactFlowProvider,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Box, Typography, CircularProgress, Chip, Stack, ToggleButton, ToggleButtonGroup, TextField, InputAdornment, Switch } from '@mui/material';
+import {
+  Box,
+  Typography,
+  Chip,
+  Stack,
+  ToggleButton,
+  ToggleButtonGroup,
+  TextField,
+  InputAdornment,
+  Switch,
+  LinearProgress,
+} from '@mui/material';
 import { Search, AlertTriangle } from 'lucide-react';
 import { fetchEntityGraphData, EntityGraphData } from '../../../application/repository/entityGraph.repository';
-import EntityNode from './EntityNode';
+import EntityNode, { EntityType } from './EntityNode';
 import DetailSidebar, { EntityDetails } from './DetailSidebar';
 
-// Node type colors
-const nodeColors = {
-  project: '#13715B',
-  model: '#2196F3',
-  modelRisk: '#f44336',
-  vendor: '#9c27b0',
-  vendorRisk: '#ff9800',
-  projectRisk: '#e91e63',
-  framework: '#00bcd4',
+// Entity type colors following VerifyWise design system
+const entityColors: Record<EntityType, string> = {
+  useCase: '#13715B',     // Primary green
+  model: '#2196F3',       // Blue
+  risk: '#f44336',        // Red
+  vendor: '#9c27b0',      // Purple
+  control: '#00bcd4',     // Cyan
+  evidence: '#ff9800',    // Orange
+  framework: '#607d8b',   // Blue grey
+  user: '#795548',        // Brown
+};
+
+// Entity type labels
+const entityLabels: Record<EntityType, string> = {
+  useCase: 'Use cases',
+  model: 'Models',
+  risk: 'Risks',
+  vendor: 'Vendors',
+  control: 'Controls',
+  evidence: 'Evidence',
+  framework: 'Frameworks',
+  user: 'Users',
 };
 
 // Risk level priority for coloring
@@ -54,10 +78,11 @@ const nodeTypes = {
 interface ExtendedNodeData {
   label: string;
   sublabel?: string;
-  entityType: string;
+  entityType: EntityType;
   color: string;
   status?: string;
   riskLevel?: string;
+  riskSource?: 'model' | 'project' | 'vendor';
   rawData?: Record<string, unknown>;
   hasHighRisk?: boolean;
   connectedRiskCount?: number;
@@ -75,35 +100,18 @@ function generateNodesAndEdges(
   const edges: Edge[] = [];
   const entityLookup = new Map<string, Record<string, unknown>>();
 
-  // Layout configuration
+  // Layout configuration - concentric circles
   const centerX = 600;
   const centerY = 400;
-  const projectRadius = 200;
-  const modelRadius = 400;
-  const vendorRadius = 400;
-  const riskRadius = 550;
+  const useCaseRadius = 180;
+  const modelRadius = 350;
+  const vendorRadius = 350;
+  const riskRadius = 500;
+  const controlRadius = 450;
+  const evidenceRadius = 550;
 
-  // Filter non-organizational projects
-  const regularProjects = data.projects.filter(p => !(p as { is_organizational?: boolean }).is_organizational);
-
-  // Calculate risk counts for each entity
-  const modelRiskCounts = new Map<number, number>();
-  const projectRiskCounts = new Map<number, number>();
-  const vendorRiskCounts = new Map<number, number>();
-
-  data.modelRisks.forEach(risk => {
-    if (risk.model_id) {
-      modelRiskCounts.set(risk.model_id, (modelRiskCounts.get(risk.model_id) || 0) + 1);
-    }
-  });
-
-  data.projectRisks.forEach(risk => {
-    projectRiskCounts.set(risk.project_id, (projectRiskCounts.get(risk.project_id) || 0) + 1);
-  });
-
-  data.vendorRisks.forEach(risk => {
-    vendorRiskCounts.set(risk.vendor_id, (vendorRiskCounts.get(risk.vendor_id) || 0) + 1);
-  });
+  // Filter non-organizational use cases
+  const regularUseCases = data.useCases.filter(p => !(p as { is_organizational?: boolean }).is_organizational);
 
   // Check if entity has high risk
   const hasHighRisk = (riskLevel?: string) => {
@@ -117,56 +125,54 @@ function generateNodesAndEdges(
     return label.toLowerCase().includes(query) || (sublabel?.toLowerCase().includes(query) ?? false);
   };
 
-  // Add project nodes in a circle at the center
-  if (visibleEntities.includes('projects')) {
-    regularProjects.forEach((project, index) => {
-      const riskCount = projectRiskCounts.get(project.id) || 0;
-      const projectHasHighRisk = data.projectRisks.some(
-        r => r.project_id === project.id && hasHighRisk(r.current_risk_level)
+  // Add Use Case nodes in a circle at the center
+  if (visibleEntities.includes('useCases')) {
+    regularUseCases.forEach((useCase, index) => {
+      const useCaseHasHighRisk = data.risks.some(
+        r => r.project_id === useCase.id && hasHighRisk(r.risk_level)
       );
 
-      if (showProblemsOnly && !projectHasHighRisk && riskCount === 0) return;
-      if (!matchesSearch(project.uc_id || project.project_title, project.project_title)) return;
+      if (showProblemsOnly && !useCaseHasHighRisk) return;
+      if (!matchesSearch(useCase.uc_id || useCase.project_title, useCase.project_title)) return;
 
-      const angle = (2 * Math.PI * index) / Math.max(regularProjects.length, 1);
-      const nodeId = `project-${project.id}`;
+      const angle = (2 * Math.PI * index) / Math.max(regularUseCases.length, 1);
+      const nodeId = `useCase-${useCase.id}`;
 
-      entityLookup.set(nodeId, project as unknown as Record<string, unknown>);
+      entityLookup.set(nodeId, useCase as unknown as Record<string, unknown>);
 
       nodes.push({
         id: nodeId,
         type: 'entity',
         position: {
-          x: centerX + projectRadius * Math.cos(angle),
-          y: centerY + projectRadius * Math.sin(angle),
+          x: centerX + useCaseRadius * Math.cos(angle),
+          y: centerY + useCaseRadius * Math.sin(angle),
         },
         data: {
-          label: project.uc_id || project.project_title,
-          sublabel: project.project_title,
-          entityType: 'project',
-          color: projectHasHighRisk ? nodeColors.projectRisk : nodeColors.project,
-          hasHighRisk: projectHasHighRisk,
-          connectedRiskCount: riskCount,
-          rawData: project,
+          label: useCase.uc_id || useCase.project_title,
+          sublabel: useCase.project_title,
+          entityType: 'useCase',
+          color: useCaseHasHighRisk ? entityColors.risk : entityColors.useCase,
+          hasHighRisk: useCaseHasHighRisk,
+          rawData: useCase,
         } as ExtendedNodeData,
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
+        draggable: false, // Read-only mode
       });
     });
   }
 
-  // Add model inventory nodes
+  // Add Model nodes
   if (visibleEntities.includes('models')) {
-    data.modelInventories.forEach((model, index) => {
-      const riskCount = modelRiskCounts.get(model.id) || 0;
-      const modelHasHighRisk = data.modelRisks.some(
+    data.models.forEach((model, index) => {
+      const modelHasHighRisk = data.risks.some(
         r => r.model_id === model.id && hasHighRisk(r.risk_level)
       );
 
-      if (showProblemsOnly && !modelHasHighRisk && riskCount === 0) return;
+      if (showProblemsOnly && !modelHasHighRisk) return;
       if (!matchesSearch(model.model, model.provider)) return;
 
-      const angle = (2 * Math.PI * index) / Math.max(data.modelInventories.length, 1) - Math.PI / 4;
+      const angle = (2 * Math.PI * index) / Math.max(data.models.length, 1) - Math.PI / 4;
       const nodeId = `model-${model.id}`;
 
       entityLookup.set(nodeId, model as unknown as Record<string, unknown>);
@@ -175,140 +181,51 @@ function generateNodesAndEdges(
         id: nodeId,
         type: 'entity',
         position: {
-          x: centerX + modelRadius * Math.cos(angle) - 300,
+          x: centerX + modelRadius * Math.cos(angle) - 250,
           y: centerY + modelRadius * Math.sin(angle),
         },
         data: {
           label: model.model,
           sublabel: model.provider,
           entityType: 'model',
-          color: modelHasHighRisk ? nodeColors.modelRisk : nodeColors.model,
+          color: modelHasHighRisk ? entityColors.risk : entityColors.model,
           status: model.status,
           hasHighRisk: modelHasHighRisk,
-          connectedRiskCount: riskCount,
           rawData: model,
         } as ExtendedNodeData,
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
+        draggable: false,
       });
 
-      // Connect models to their projects
-      if (visibleEntities.includes('projects') && model.projects?.length) {
+      // Connect models to their use cases
+      if (visibleEntities.includes('useCases') && model.projects?.length) {
         model.projects.forEach((projectId) => {
           edges.push({
-            id: `model-${model.id}-project-${projectId}`,
+            id: `model-${model.id}-useCase-${projectId}`,
             source: `model-${model.id}`,
-            target: `project-${projectId}`,
+            target: `useCase-${projectId}`,
             type: 'smoothstep',
-            animated: true,
-            style: { stroke: modelHasHighRisk ? nodeColors.modelRisk : nodeColors.model, strokeWidth: 2 },
-            markerEnd: { type: MarkerType.ArrowClosed, color: modelHasHighRisk ? nodeColors.modelRisk : nodeColors.model },
+            animated: false,
+            label: 'depends on',
+            labelStyle: { fontSize: 9, fill: '#667085' },
+            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+            style: { stroke: entityColors.model, strokeWidth: 1.5 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.model, width: 15, height: 15 },
           });
         });
       }
     });
   }
 
-  // Add framework nodes
-  if (visibleEntities.includes('frameworks')) {
-    data.frameworks.forEach((framework, index) => {
-      if (!matchesSearch(framework.name)) return;
-
-      const angle = (2 * Math.PI * index) / Math.max(data.frameworks.length, 1) + Math.PI / 3;
-      const nodeId = `framework-${framework.id}`;
-
-      entityLookup.set(nodeId, framework as unknown as Record<string, unknown>);
-
-      nodes.push({
-        id: nodeId,
-        type: 'entity',
-        position: {
-          x: centerX + modelRadius * Math.cos(angle) - 400,
-          y: centerY + 200 + modelRadius * Math.sin(angle),
-        },
-        data: {
-          label: framework.name,
-          entityType: 'framework',
-          color: nodeColors.framework,
-          rawData: framework,
-        } as ExtendedNodeData,
-        sourcePosition: Position.Right,
-        targetPosition: Position.Left,
-      });
-    });
-
-    // Connect models to frameworks
-    if (visibleEntities.includes('models')) {
-      data.modelInventories.forEach((model) => {
-        if (model.frameworks?.length) {
-          model.frameworks.forEach((frameworkId) => {
-            edges.push({
-              id: `model-${model.id}-framework-${frameworkId}`,
-              source: `model-${model.id}`,
-              target: `framework-${frameworkId}`,
-              type: 'smoothstep',
-              style: { stroke: nodeColors.framework, strokeWidth: 1, strokeDasharray: '5,5' },
-            });
-          });
-        }
-      });
-    }
-  }
-
-  // Add model risk nodes
-  if (visibleEntities.includes('modelRisks')) {
-    data.modelRisks.forEach((risk, index) => {
-      const isHighRisk = hasHighRisk(risk.risk_level);
-      if (showProblemsOnly && !isHighRisk) return;
-      if (!matchesSearch(risk.risk_name)) return;
-
-      const angle = (2 * Math.PI * index) / Math.max(data.modelRisks.length, 1) - Math.PI / 2;
-      const nodeId = `modelRisk-${risk.id}`;
-
-      entityLookup.set(nodeId, risk as unknown as Record<string, unknown>);
-
-      nodes.push({
-        id: nodeId,
-        type: 'entity',
-        position: {
-          x: centerX + riskRadius * Math.cos(angle) - 500,
-          y: centerY + riskRadius * Math.sin(angle),
-        },
-        data: {
-          label: risk.risk_name,
-          entityType: 'modelRisk',
-          color: nodeColors.modelRisk,
-          riskLevel: risk.risk_level,
-          hasHighRisk: isHighRisk,
-          rawData: risk,
-        } as ExtendedNodeData,
-        sourcePosition: Position.Right,
-        targetPosition: Position.Left,
-      });
-
-      // Connect model risks to models
-      if (visibleEntities.includes('models') && risk.model_id) {
-        edges.push({
-          id: `modelRisk-${risk.id}-model-${risk.model_id}`,
-          source: `modelRisk-${risk.id}`,
-          target: `model-${risk.model_id}`,
-          type: 'smoothstep',
-          style: { stroke: nodeColors.modelRisk, strokeWidth: 2 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: nodeColors.modelRisk },
-        });
-      }
-    });
-  }
-
-  // Add vendor nodes
+  // Add Vendor nodes
   if (visibleEntities.includes('vendors')) {
     data.vendors.forEach((vendor, index) => {
-      const riskCount = vendorRiskCounts.get(vendor.id) || 0;
-      const vendorHasHighRisk = data.vendorRisks.some(
-        r => r.vendor_id === vendor.id && hasHighRisk(r.risk_severity)
+      const vendorHasHighRisk = data.risks.some(
+        r => r.vendor_id === vendor.id && hasHighRisk(r.risk_level)
       );
 
-      if (showProblemsOnly && !vendorHasHighRisk && riskCount === 0) return;
+      if (showProblemsOnly && !vendorHasHighRisk) return;
       if (!matchesSearch(vendor.vendor_name)) return;
 
       const angle = (2 * Math.PI * index) / Math.max(data.vendors.length, 1) + Math.PI / 4;
@@ -320,93 +237,51 @@ function generateNodesAndEdges(
         id: nodeId,
         type: 'entity',
         position: {
-          x: centerX + vendorRadius * Math.cos(angle) + 300,
+          x: centerX + vendorRadius * Math.cos(angle) + 250,
           y: centerY + vendorRadius * Math.sin(angle),
         },
         data: {
           label: vendor.vendor_name,
           entityType: 'vendor',
-          color: vendorHasHighRisk ? nodeColors.vendorRisk : nodeColors.vendor,
+          color: vendorHasHighRisk ? entityColors.risk : entityColors.vendor,
           status: vendor.review_status,
           hasHighRisk: vendorHasHighRisk,
-          connectedRiskCount: riskCount,
           rawData: vendor,
         } as ExtendedNodeData,
         sourcePosition: Position.Left,
         targetPosition: Position.Right,
+        draggable: false,
       });
 
-      // Connect vendors to projects
-      if (visibleEntities.includes('projects') && vendor.projects?.length) {
+      // Connect vendors to use cases
+      if (visibleEntities.includes('useCases') && vendor.projects?.length) {
         vendor.projects.forEach((projectId) => {
           edges.push({
-            id: `vendor-${vendor.id}-project-${projectId}`,
+            id: `vendor-${vendor.id}-useCase-${projectId}`,
             source: `vendor-${vendor.id}`,
-            target: `project-${projectId}`,
+            target: `useCase-${projectId}`,
             type: 'smoothstep',
-            animated: true,
-            style: { stroke: vendorHasHighRisk ? nodeColors.vendorRisk : nodeColors.vendor, strokeWidth: 2 },
-            markerEnd: { type: MarkerType.ArrowClosed, color: vendorHasHighRisk ? nodeColors.vendorRisk : nodeColors.vendor },
+            animated: false,
+            label: 'depends on',
+            labelStyle: { fontSize: 9, fill: '#667085' },
+            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+            style: { stroke: entityColors.vendor, strokeWidth: 1.5 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.vendor, width: 15, height: 15 },
           });
         });
       }
     });
   }
 
-  // Add vendor risk nodes
-  if (visibleEntities.includes('vendorRisks')) {
-    data.vendorRisks.forEach((risk, index) => {
-      const isHighRisk = hasHighRisk(risk.risk_severity);
-      if (showProblemsOnly && !isHighRisk) return;
-      if (!matchesSearch(risk.risk_description || '')) return;
-
-      const angle = (2 * Math.PI * index) / Math.max(data.vendorRisks.length, 1) + Math.PI / 2;
-      const nodeId = `vendorRisk-${risk.id}`;
-
-      entityLookup.set(nodeId, risk as unknown as Record<string, unknown>);
-
-      nodes.push({
-        id: nodeId,
-        type: 'entity',
-        position: {
-          x: centerX + riskRadius * Math.cos(angle) + 500,
-          y: centerY + riskRadius * Math.sin(angle),
-        },
-        data: {
-          label: risk.risk_description?.substring(0, 30) + ((risk.risk_description?.length || 0) > 30 ? '...' : ''),
-          entityType: 'vendorRisk',
-          color: nodeColors.vendorRisk,
-          riskLevel: risk.risk_severity,
-          hasHighRisk: isHighRisk,
-          rawData: risk,
-        } as ExtendedNodeData,
-        sourcePosition: Position.Left,
-        targetPosition: Position.Right,
-      });
-
-      // Connect vendor risks to vendors
-      if (visibleEntities.includes('vendors') && risk.vendor_id) {
-        edges.push({
-          id: `vendorRisk-${risk.id}-vendor-${risk.vendor_id}`,
-          source: `vendorRisk-${risk.id}`,
-          target: `vendor-${risk.vendor_id}`,
-          type: 'smoothstep',
-          style: { stroke: nodeColors.vendorRisk, strokeWidth: 2 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: nodeColors.vendorRisk },
-        });
-      }
-    });
-  }
-
-  // Add project risk nodes
-  if (visibleEntities.includes('projectRisks')) {
-    data.projectRisks.forEach((risk, index) => {
-      const isHighRisk = hasHighRisk(risk.current_risk_level);
+  // Add Risk nodes
+  if (visibleEntities.includes('risks')) {
+    data.risks.forEach((risk, index) => {
+      const isHighRisk = hasHighRisk(risk.risk_level);
       if (showProblemsOnly && !isHighRisk) return;
       if (!matchesSearch(risk.risk_name)) return;
 
-      const angle = (2 * Math.PI * index) / Math.max(data.projectRisks.length, 1);
-      const nodeId = `projectRisk-${risk.id}`;
+      const angle = (2 * Math.PI * index) / Math.max(data.risks.length, 1);
+      const nodeId = `risk-${risk.id}`;
 
       entityLookup.set(nodeId, risk as unknown as Record<string, unknown>);
 
@@ -415,32 +290,195 @@ function generateNodesAndEdges(
         type: 'entity',
         position: {
           x: centerX + riskRadius * Math.cos(angle),
-          y: centerY + riskRadius * Math.sin(angle) + 200,
+          y: centerY + riskRadius * Math.sin(angle),
         },
         data: {
-          label: risk.risk_name,
-          entityType: 'projectRisk',
-          color: nodeColors.projectRisk,
-          riskLevel: risk.current_risk_level,
+          label: risk.risk_name.substring(0, 30) + (risk.risk_name.length > 30 ? '...' : ''),
+          entityType: 'risk',
+          color: entityColors.risk,
+          riskLevel: risk.risk_level,
+          riskSource: risk.source,
           hasHighRisk: isHighRisk,
           rawData: risk,
         } as ExtendedNodeData,
         sourcePosition: Position.Top,
         targetPosition: Position.Bottom,
+        draggable: false,
       });
 
-      // Connect project risks to projects
-      if (visibleEntities.includes('projects') && risk.project_id) {
+      // Connect risks to their source entities
+      if (risk.model_id && visibleEntities.includes('models')) {
         edges.push({
-          id: `projectRisk-${risk.id}-project-${risk.project_id}`,
-          source: `projectRisk-${risk.id}`,
-          target: `project-${risk.project_id}`,
+          id: `risk-${risk.id}-model-${risk.model_id}`,
+          source: `risk-${risk.id}`,
+          target: `model-${risk.model_id}`,
           type: 'smoothstep',
-          style: { stroke: nodeColors.projectRisk, strokeWidth: 2 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: nodeColors.projectRisk },
+          label: 'mitigates',
+          labelStyle: { fontSize: 9, fill: '#667085' },
+          labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+          style: { stroke: entityColors.risk, strokeWidth: 1.5 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
+        });
+      }
+      if (risk.project_id && visibleEntities.includes('useCases')) {
+        edges.push({
+          id: `risk-${risk.id}-useCase-${risk.project_id}`,
+          source: `risk-${risk.id}`,
+          target: `useCase-${risk.project_id}`,
+          type: 'smoothstep',
+          style: { stroke: entityColors.risk, strokeWidth: 1.5 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
+        });
+      }
+      if (risk.vendor_id && visibleEntities.includes('vendors')) {
+        edges.push({
+          id: `risk-${risk.id}-vendor-${risk.vendor_id}`,
+          source: `risk-${risk.id}`,
+          target: `vendor-${risk.vendor_id}`,
+          type: 'smoothstep',
+          style: { stroke: entityColors.risk, strokeWidth: 1.5 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
         });
       }
     });
+  }
+
+  // Add Control nodes
+  if (visibleEntities.includes('controls')) {
+    data.controls.forEach((control, index) => {
+      if (!matchesSearch(control.title)) return;
+
+      const angle = (2 * Math.PI * index) / Math.max(data.controls.length, 1) + Math.PI / 6;
+      const nodeId = `control-${control.id}`;
+
+      entityLookup.set(nodeId, control as unknown as Record<string, unknown>);
+
+      nodes.push({
+        id: nodeId,
+        type: 'entity',
+        position: {
+          x: centerX + controlRadius * Math.cos(angle) - 150,
+          y: centerY + controlRadius * Math.sin(angle) + 100,
+        },
+        data: {
+          label: control.title.substring(0, 30) + (control.title.length > 30 ? '...' : ''),
+          entityType: 'control',
+          color: entityColors.control,
+          status: control.status,
+          rawData: control,
+        } as ExtendedNodeData,
+        sourcePosition: Position.Right,
+        targetPosition: Position.Left,
+        draggable: false,
+      });
+
+      // Connect controls to use cases
+      if (control.project_id && visibleEntities.includes('useCases')) {
+        edges.push({
+          id: `control-${control.id}-useCase-${control.project_id}`,
+          source: `control-${control.id}`,
+          target: `useCase-${control.project_id}`,
+          type: 'smoothstep',
+          label: 'mitigates',
+          labelStyle: { fontSize: 9, fill: '#667085' },
+          labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+          style: { stroke: entityColors.control, strokeWidth: 1.5, strokeDasharray: '5,5' },
+          markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.control, width: 15, height: 15 },
+        });
+      }
+    });
+  }
+
+  // Add Evidence nodes
+  if (visibleEntities.includes('evidence')) {
+    data.evidence.forEach((ev, index) => {
+      if (!matchesSearch(ev.name)) return;
+
+      const angle = (2 * Math.PI * index) / Math.max(data.evidence.length, 1) + Math.PI / 3;
+      const nodeId = `evidence-${ev.id}`;
+
+      entityLookup.set(nodeId, ev as unknown as Record<string, unknown>);
+
+      nodes.push({
+        id: nodeId,
+        type: 'entity',
+        position: {
+          x: centerX + evidenceRadius * Math.cos(angle) + 150,
+          y: centerY + evidenceRadius * Math.sin(angle) + 100,
+        },
+        data: {
+          label: ev.name.substring(0, 25) + (ev.name.length > 25 ? '...' : ''),
+          entityType: 'evidence',
+          color: entityColors.evidence,
+          rawData: ev,
+        } as ExtendedNodeData,
+        sourcePosition: Position.Left,
+        targetPosition: Position.Right,
+        draggable: false,
+      });
+
+      // Connect evidence to controls
+      if (ev.control_id && visibleEntities.includes('controls')) {
+        edges.push({
+          id: `evidence-${ev.id}-control-${ev.control_id}`,
+          source: `evidence-${ev.id}`,
+          target: `control-${ev.control_id}`,
+          type: 'smoothstep',
+          label: 'evidences',
+          labelStyle: { fontSize: 9, fill: '#667085' },
+          labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+          style: { stroke: entityColors.evidence, strokeWidth: 1.5 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.evidence, width: 15, height: 15 },
+        });
+      }
+    });
+  }
+
+  // Add Framework nodes
+  if (visibleEntities.includes('frameworks')) {
+    data.frameworks.forEach((framework, index) => {
+      if (!matchesSearch(framework.name)) return;
+
+      const angle = (2 * Math.PI * index) / Math.max(data.frameworks.length, 1) + Math.PI / 2;
+      const nodeId = `framework-${framework.id}`;
+
+      entityLookup.set(nodeId, framework as unknown as Record<string, unknown>);
+
+      nodes.push({
+        id: nodeId,
+        type: 'entity',
+        position: {
+          x: centerX + modelRadius * Math.cos(angle) - 400,
+          y: centerY + 150 + modelRadius * Math.sin(angle),
+        },
+        data: {
+          label: framework.name,
+          entityType: 'framework',
+          color: entityColors.framework,
+          rawData: framework,
+        } as ExtendedNodeData,
+        sourcePosition: Position.Right,
+        targetPosition: Position.Left,
+        draggable: false,
+      });
+    });
+
+    // Connect models to frameworks
+    if (visibleEntities.includes('models')) {
+      data.models.forEach((model) => {
+        if (model.frameworks?.length) {
+          model.frameworks.forEach((frameworkId) => {
+            edges.push({
+              id: `model-${model.id}-framework-${frameworkId}`,
+              source: `model-${model.id}`,
+              target: `framework-${frameworkId}`,
+              type: 'smoothstep',
+              style: { stroke: entityColors.framework, strokeWidth: 1, strokeDasharray: '5,5' },
+            });
+          });
+        }
+      });
+    }
   }
 
   return { nodes, edges, entityLookup };
@@ -467,12 +505,12 @@ function getConnectedEntities(
       const entity = entityLookup.get(connectedNodeId);
       if (entity) {
         const items = connected.get(type) || [];
-        const label = (entity as { project_title?: string; model?: string; vendor_name?: string; risk_name?: string; name?: string; risk_description?: string }).project_title
+        const label = (entity as { project_title?: string }).project_title
           || (entity as { model?: string }).model
           || (entity as { vendor_name?: string }).vendor_name
           || (entity as { risk_name?: string }).risk_name
+          || (entity as { title?: string }).title
           || (entity as { name?: string }).name
-          || (entity as { risk_description?: string }).risk_description?.substring(0, 30)
           || 'Unknown';
         items.push({ id: connectedNodeId, label });
         connected.set(type, items);
@@ -491,10 +529,11 @@ const EntityGraphInner: React.FC = () => {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingProgress, setLoadingProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [entityData, setEntityData] = useState<EntityGraphData | null>(null);
   const [visibleEntities, setVisibleEntities] = useState<string[]>([
-    'projects', 'models', 'vendors', 'frameworks'
+    'useCases', 'models', 'vendors', 'risks'
   ]);
   const [selectedEntity, setSelectedEntity] = useState<EntityDetails | null>(null);
   const [entityLookup, setEntityLookup] = useState<Map<string, Record<string, unknown>>>(new Map());
@@ -503,12 +542,15 @@ const EntityGraphInner: React.FC = () => {
 
   const { fitView } = useReactFlow();
 
-  // Fetch data on mount
+  // Fetch data on mount with progress tracking
   useEffect(() => {
     const loadData = async () => {
       try {
         setLoading(true);
-        const data = await fetchEntityGraphData();
+        setLoadingProgress(0);
+        const data = await fetchEntityGraphData((loaded, total) => {
+          setLoadingProgress(Math.round((loaded / total) * 100));
+        });
         setEntityData(data);
         setError(null);
       } catch (err) {
@@ -535,8 +577,8 @@ const EntityGraphInner: React.FC = () => {
       setEdges(newEdges);
       setEntityLookup(newLookup);
 
-      // Fit view after updating nodes
-      setTimeout(() => fitView({ padding: 0.2 }), 100);
+      // Fit view after updating nodes with smooth animation
+      setTimeout(() => fitView({ padding: 0.2, duration: 500 }), 100);
     }
   }, [entityData, visibleEntities, showProblemsOnly, searchQuery, setNodes, setEdges, fitView]);
 
@@ -587,39 +629,59 @@ const EntityGraphInner: React.FC = () => {
   const entityCounts = useMemo(() => {
     if (!entityData) return null;
     return {
-      projects: entityData.projects.filter(p => !(p as { is_organizational?: boolean }).is_organizational).length,
-      models: entityData.modelInventories.length,
-      modelRisks: entityData.modelRisks.length,
+      useCases: entityData.useCases.filter(p => !(p as { is_organizational?: boolean }).is_organizational).length,
+      models: entityData.models.length,
+      risks: entityData.risks.length,
       vendors: entityData.vendors.length,
-      vendorRisks: entityData.vendorRisks.length,
-      projectRisks: entityData.projectRisks.length,
+      controls: entityData.controls.length,
+      evidence: entityData.evidence.length,
       frameworks: entityData.frameworks.length,
     };
   }, [entityData]);
 
-  // Problem counts
+  // Problem counts (high-risk items)
   const problemCounts = useMemo(() => {
     if (!entityData) return { total: 0, high: 0 };
     let high = 0;
-
-    entityData.modelRisks.forEach(r => {
+    entityData.risks.forEach(r => {
       if (riskPriority[r.risk_level] >= 3) high++;
     });
-    entityData.vendorRisks.forEach(r => {
-      if (riskPriority[r.risk_severity] >= 3) high++;
-    });
-    entityData.projectRisks.forEach(r => {
-      if (riskPriority[r.current_risk_level] >= 3) high++;
-    });
-
     return { total: high, high };
   }, [entityData]);
 
+  // Loading state with progress bar
   if (loading) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-        <CircularProgress />
-        <Typography sx={{ ml: 2 }}>Loading entity graph...</Typography>
+      <Box sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        alignItems: 'center',
+        height: '100vh',
+        gap: 2,
+        p: 4,
+      }}>
+        <Typography sx={{ fontSize: 14, color: '#667085' }}>
+          Loading entity graph...
+        </Typography>
+        <Box sx={{ width: '300px' }}>
+          <LinearProgress
+            variant="determinate"
+            value={loadingProgress}
+            sx={{
+              height: 8,
+              borderRadius: 4,
+              backgroundColor: '#e5e7eb',
+              '& .MuiLinearProgress-bar': {
+                backgroundColor: '#13715B',
+                borderRadius: 4,
+              }
+            }}
+          />
+        </Box>
+        <Typography sx={{ fontSize: 12, color: '#9ca3af' }}>
+          {loadingProgress}% complete
+        </Typography>
       </Box>
     );
   }
@@ -642,14 +704,25 @@ const EntityGraphInner: React.FC = () => {
         onNodeClick={handleNodeClick}
         nodeTypes={nodeTypes}
         fitView
-        minZoom={0.1}
+        minZoom={0.05}
         maxZoom={2}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        elementsSelectable={true}
+        panOnDrag={true}
+        zoomOnScroll={true}
+        defaultEdgeOptions={{
+          style: { strokeWidth: 1.5 },
+          animated: false,
+        }}
       >
         <Controls />
         <MiniMap
           nodeStrokeColor={(node) => (node.data as { color?: string })?.color || '#888'}
           nodeColor={(node) => (node.data as { color?: string })?.color || '#fff'}
           nodeBorderRadius={4}
+          pannable
+          zoomable
         />
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#e0e0e0" />
 
@@ -727,8 +800,8 @@ const EntityGraphInner: React.FC = () => {
               size="small"
               sx={{ flexWrap: 'wrap', gap: 0.5 }}
             >
-              <ToggleButton value="projects" sx={{ fontSize: 11, py: 0.5 }}>
-                Use cases ({entityCounts?.projects || 0})
+              <ToggleButton value="useCases" sx={{ fontSize: 11, py: 0.5 }}>
+                Use cases ({entityCounts?.useCases || 0})
               </ToggleButton>
               <ToggleButton value="models" sx={{ fontSize: 11, py: 0.5 }}>
                 Models ({entityCounts?.models || 0})
@@ -736,17 +809,17 @@ const EntityGraphInner: React.FC = () => {
               <ToggleButton value="vendors" sx={{ fontSize: 11, py: 0.5 }}>
                 Vendors ({entityCounts?.vendors || 0})
               </ToggleButton>
+              <ToggleButton value="risks" sx={{ fontSize: 11, py: 0.5 }}>
+                Risks ({entityCounts?.risks || 0})
+              </ToggleButton>
+              <ToggleButton value="controls" sx={{ fontSize: 11, py: 0.5 }}>
+                Controls ({entityCounts?.controls || 0})
+              </ToggleButton>
+              <ToggleButton value="evidence" sx={{ fontSize: 11, py: 0.5 }}>
+                Evidence ({entityCounts?.evidence || 0})
+              </ToggleButton>
               <ToggleButton value="frameworks" sx={{ fontSize: 11, py: 0.5 }}>
                 Frameworks ({entityCounts?.frameworks || 0})
-              </ToggleButton>
-              <ToggleButton value="modelRisks" sx={{ fontSize: 11, py: 0.5 }}>
-                Model risks ({entityCounts?.modelRisks || 0})
-              </ToggleButton>
-              <ToggleButton value="vendorRisks" sx={{ fontSize: 11, py: 0.5 }}>
-                Vendor risks ({entityCounts?.vendorRisks || 0})
-              </ToggleButton>
-              <ToggleButton value="projectRisks" sx={{ fontSize: 11, py: 0.5 }}>
-                Project risks ({entityCounts?.projectRisks || 0})
               </ToggleButton>
             </ToggleButtonGroup>
           </Box>
@@ -760,19 +833,24 @@ const EntityGraphInner: React.FC = () => {
             borderRadius: '4px',
             border: '1px solid #d0d5dd',
             marginRight: selectedEntity ? '370px' : 0,
-            transition: 'margin-right 0.2s ease',
+            transition: 'margin-right 0.3s ease',
           }}>
             <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600, fontSize: 12 }}>
               Legend
             </Typography>
             <Stack spacing={0.5}>
-              <Chip size="small" label="Use cases" sx={{ bgcolor: nodeColors.project, color: 'white', fontSize: 11 }} />
-              <Chip size="small" label="Models" sx={{ bgcolor: nodeColors.model, color: 'white', fontSize: 11 }} />
-              <Chip size="small" label="Model risks" sx={{ bgcolor: nodeColors.modelRisk, color: 'white', fontSize: 11 }} />
-              <Chip size="small" label="Vendors" sx={{ bgcolor: nodeColors.vendor, color: 'white', fontSize: 11 }} />
-              <Chip size="small" label="Vendor risks" sx={{ bgcolor: nodeColors.vendorRisk, color: 'white', fontSize: 11 }} />
-              <Chip size="small" label="Project risks" sx={{ bgcolor: nodeColors.projectRisk, color: 'white', fontSize: 11 }} />
-              <Chip size="small" label="Frameworks" sx={{ bgcolor: nodeColors.framework, color: 'white', fontSize: 11 }} />
+              {Object.entries(entityLabels).map(([key, label]) => (
+                <Chip
+                  key={key}
+                  size="small"
+                  label={label}
+                  sx={{
+                    bgcolor: entityColors[key as EntityType],
+                    color: 'white',
+                    fontSize: 11
+                  }}
+                />
+              ))}
             </Stack>
             <Typography sx={{ fontSize: 10, color: '#667085', mt: 1.5, fontStyle: 'italic' }}>
               Click any node for details
