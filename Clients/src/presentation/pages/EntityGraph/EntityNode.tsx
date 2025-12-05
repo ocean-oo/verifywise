@@ -37,7 +37,7 @@ const entityIcons: Record<EntityType, React.ComponentType<{ size?: number; color
   user: User,
 };
 
-const riskLevelColors: Record<string, string> = {
+export const riskLevelColors: Record<string, string> = {
   'Low': '#4caf50',
   'Medium': '#ff9800',
   'High': '#f44336',

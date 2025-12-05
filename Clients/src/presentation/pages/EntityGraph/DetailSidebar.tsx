@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
-import { EntityType } from './EntityNode';
+import { EntityType, riskLevelColors } from './EntityNode';
 
 export interface EntityDetails {
   id: string;
@@ -65,18 +65,6 @@ const entityRoutes: Record<EntityType, string> = {
   evidence: '/file-manager',
   framework: '/framework',
   user: '/settings',
-};
-
-const riskLevelColors: Record<string, string> = {
-  'Low': '#4caf50',
-  'Medium': '#ff9800',
-  'High': '#f44336',
-  'Critical': '#9c27b0',
-  'Very low risk': '#4caf50',
-  'Low risk': '#8bc34a',
-  'Medium risk': '#ff9800',
-  'High risk': '#f44336',
-  'Very high risk': '#9c27b0',
 };
 
 const statusColors: Record<string, string> = {

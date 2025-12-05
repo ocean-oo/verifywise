@@ -99,6 +99,7 @@ function generateNodesAndEdges(
   const nodes: Node[] = [];
   const edges: Edge[] = [];
   const entityLookup = new Map<string, Record<string, unknown>>();
+  const createdNodeIds = new Set<string>(); // Track created nodes to avoid dangling edges
 
   // Layout configuration - concentric circles
   const centerX = 600;
@@ -159,6 +160,7 @@ function generateNodesAndEdges(
         targetPosition: Position.Left,
         draggable: false, // Read-only mode
       });
+      createdNodeIds.add(nodeId);
     });
   }
 
@@ -197,22 +199,26 @@ function generateNodesAndEdges(
         targetPosition: Position.Left,
         draggable: false,
       });
+      createdNodeIds.add(nodeId);
 
-      // Connect models to their use cases
+      // Connect models to their use cases (only if target exists)
       if (visibleEntities.includes('useCases') && model.projects?.length) {
         model.projects.forEach((projectId) => {
-          edges.push({
-            id: `model-${model.id}-useCase-${projectId}`,
-            source: `model-${model.id}`,
-            target: `useCase-${projectId}`,
-            type: 'smoothstep',
-            animated: false,
-            label: 'depends on',
-            labelStyle: { fontSize: 9, fill: '#667085' },
-            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
-            style: { stroke: entityColors.model, strokeWidth: 1.5 },
-            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.model, width: 15, height: 15 },
-          });
+          const targetId = `useCase-${projectId}`;
+          if (createdNodeIds.has(targetId)) {
+            edges.push({
+              id: `model-${model.id}-useCase-${projectId}`,
+              source: `model-${model.id}`,
+              target: targetId,
+              type: 'smoothstep',
+              animated: false,
+              label: 'used by',
+              labelStyle: { fontSize: 9, fill: '#667085' },
+              labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+              style: { stroke: entityColors.model, strokeWidth: 1.5 },
+              markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.model, width: 15, height: 15 },
+            });
+          }
         });
       }
     });
@@ -252,22 +258,26 @@ function generateNodesAndEdges(
         targetPosition: Position.Right,
         draggable: false,
       });
+      createdNodeIds.add(nodeId);
 
-      // Connect vendors to use cases
+      // Connect vendors to use cases (only if target exists)
       if (visibleEntities.includes('useCases') && vendor.projects?.length) {
         vendor.projects.forEach((projectId) => {
-          edges.push({
-            id: `vendor-${vendor.id}-useCase-${projectId}`,
-            source: `vendor-${vendor.id}`,
-            target: `useCase-${projectId}`,
-            type: 'smoothstep',
-            animated: false,
-            label: 'depends on',
-            labelStyle: { fontSize: 9, fill: '#667085' },
-            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
-            style: { stroke: entityColors.vendor, strokeWidth: 1.5 },
-            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.vendor, width: 15, height: 15 },
-          });
+          const targetId = `useCase-${projectId}`;
+          if (createdNodeIds.has(targetId)) {
+            edges.push({
+              id: `vendor-${vendor.id}-useCase-${projectId}`,
+              source: `vendor-${vendor.id}`,
+              target: targetId,
+              type: 'smoothstep',
+              animated: false,
+              label: 'supplies',
+              labelStyle: { fontSize: 9, fill: '#667085' },
+              labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+              style: { stroke: entityColors.vendor, strokeWidth: 1.5 },
+              markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.vendor, width: 15, height: 15 },
+            });
+          }
         });
       }
     });
@@ -305,40 +315,56 @@ function generateNodesAndEdges(
         targetPosition: Position.Bottom,
         draggable: false,
       });
+      createdNodeIds.add(nodeId);
 
-      // Connect risks to their source entities
+      // Connect risks to their source entities (only if target exists)
       if (risk.model_id && visibleEntities.includes('models')) {
-        edges.push({
-          id: `risk-${risk.id}-model-${risk.model_id}`,
-          source: `risk-${risk.id}`,
-          target: `model-${risk.model_id}`,
-          type: 'smoothstep',
-          label: 'mitigates',
-          labelStyle: { fontSize: 9, fill: '#667085' },
-          labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
-          style: { stroke: entityColors.risk, strokeWidth: 1.5 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
-        });
+        const targetId = `model-${risk.model_id}`;
+        if (createdNodeIds.has(targetId)) {
+          edges.push({
+            id: `risk-${risk.id}-model-${risk.model_id}`,
+            source: `risk-${risk.id}`,
+            target: targetId,
+            type: 'smoothstep',
+            label: 'affects',
+            labelStyle: { fontSize: 9, fill: '#667085' },
+            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+            style: { stroke: entityColors.risk, strokeWidth: 1.5 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
+          });
+        }
       }
       if (risk.project_id && visibleEntities.includes('useCases')) {
-        edges.push({
-          id: `risk-${risk.id}-useCase-${risk.project_id}`,
-          source: `risk-${risk.id}`,
-          target: `useCase-${risk.project_id}`,
-          type: 'smoothstep',
-          style: { stroke: entityColors.risk, strokeWidth: 1.5 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
-        });
+        const targetId = `useCase-${risk.project_id}`;
+        if (createdNodeIds.has(targetId)) {
+          edges.push({
+            id: `risk-${risk.id}-useCase-${risk.project_id}`,
+            source: `risk-${risk.id}`,
+            target: targetId,
+            type: 'smoothstep',
+            label: 'affects',
+            labelStyle: { fontSize: 9, fill: '#667085' },
+            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+            style: { stroke: entityColors.risk, strokeWidth: 1.5 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
+          });
+        }
       }
       if (risk.vendor_id && visibleEntities.includes('vendors')) {
-        edges.push({
-          id: `risk-${risk.id}-vendor-${risk.vendor_id}`,
-          source: `risk-${risk.id}`,
-          target: `vendor-${risk.vendor_id}`,
-          type: 'smoothstep',
-          style: { stroke: entityColors.risk, strokeWidth: 1.5 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
-        });
+        const targetId = `vendor-${risk.vendor_id}`;
+        if (createdNodeIds.has(targetId)) {
+          edges.push({
+            id: `risk-${risk.id}-vendor-${risk.vendor_id}`,
+            source: `risk-${risk.id}`,
+            target: targetId,
+            type: 'smoothstep',
+            label: 'affects',
+            labelStyle: { fontSize: 9, fill: '#667085' },
+            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+            style: { stroke: entityColors.risk, strokeWidth: 1.5 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.risk, width: 15, height: 15 },
+          });
+        }
       }
     });
   }
@@ -347,6 +373,8 @@ function generateNodesAndEdges(
   if (visibleEntities.includes('controls')) {
     data.controls.forEach((control, index) => {
       if (!matchesSearch(control.title)) return;
+      // Skip in problems-only mode (controls don't have direct risk level)
+      if (showProblemsOnly) return;
 
       const angle = (2 * Math.PI * index) / Math.max(data.controls.length, 1) + Math.PI / 6;
       const nodeId = `control-${control.id}`;
@@ -371,20 +399,24 @@ function generateNodesAndEdges(
         targetPosition: Position.Left,
         draggable: false,
       });
+      createdNodeIds.add(nodeId);
 
-      // Connect controls to use cases
+      // Connect controls to use cases (only if target exists)
       if (control.project_id && visibleEntities.includes('useCases')) {
-        edges.push({
-          id: `control-${control.id}-useCase-${control.project_id}`,
-          source: `control-${control.id}`,
-          target: `useCase-${control.project_id}`,
-          type: 'smoothstep',
-          label: 'mitigates',
-          labelStyle: { fontSize: 9, fill: '#667085' },
-          labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
-          style: { stroke: entityColors.control, strokeWidth: 1.5, strokeDasharray: '5,5' },
-          markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.control, width: 15, height: 15 },
-        });
+        const targetId = `useCase-${control.project_id}`;
+        if (createdNodeIds.has(targetId)) {
+          edges.push({
+            id: `control-${control.id}-useCase-${control.project_id}`,
+            source: `control-${control.id}`,
+            target: targetId,
+            type: 'smoothstep',
+            label: 'protects',
+            labelStyle: { fontSize: 9, fill: '#667085' },
+            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+            style: { stroke: entityColors.control, strokeWidth: 1.5, strokeDasharray: '5,5' },
+            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.control, width: 15, height: 15 },
+          });
+        }
       }
     });
   }
@@ -393,6 +425,8 @@ function generateNodesAndEdges(
   if (visibleEntities.includes('evidence')) {
     data.evidence.forEach((ev, index) => {
       if (!matchesSearch(ev.name)) return;
+      // Skip in problems-only mode (evidence doesn't have direct risk level)
+      if (showProblemsOnly) return;
 
       const angle = (2 * Math.PI * index) / Math.max(data.evidence.length, 1) + Math.PI / 3;
       const nodeId = `evidence-${ev.id}`;
@@ -416,20 +450,24 @@ function generateNodesAndEdges(
         targetPosition: Position.Right,
         draggable: false,
       });
+      createdNodeIds.add(nodeId);
 
-      // Connect evidence to controls
+      // Connect evidence to controls (only if target exists)
       if (ev.control_id && visibleEntities.includes('controls')) {
-        edges.push({
-          id: `evidence-${ev.id}-control-${ev.control_id}`,
-          source: `evidence-${ev.id}`,
-          target: `control-${ev.control_id}`,
-          type: 'smoothstep',
-          label: 'evidences',
-          labelStyle: { fontSize: 9, fill: '#667085' },
-          labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
-          style: { stroke: entityColors.evidence, strokeWidth: 1.5 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.evidence, width: 15, height: 15 },
-        });
+        const targetId = `control-${ev.control_id}`;
+        if (createdNodeIds.has(targetId)) {
+          edges.push({
+            id: `evidence-${ev.id}-control-${ev.control_id}`,
+            source: `evidence-${ev.id}`,
+            target: targetId,
+            type: 'smoothstep',
+            label: 'supports',
+            labelStyle: { fontSize: 9, fill: '#667085' },
+            labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+            style: { stroke: entityColors.evidence, strokeWidth: 1.5 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: entityColors.evidence, width: 15, height: 15 },
+          });
+        }
       }
     });
   }
@@ -438,6 +476,8 @@ function generateNodesAndEdges(
   if (visibleEntities.includes('frameworks')) {
     data.frameworks.forEach((framework, index) => {
       if (!matchesSearch(framework.name)) return;
+      // Skip in problems-only mode (frameworks don't have direct risk level)
+      if (showProblemsOnly) return;
 
       const angle = (2 * Math.PI * index) / Math.max(data.frameworks.length, 1) + Math.PI / 2;
       const nodeId = `framework-${framework.id}`;
@@ -461,20 +501,30 @@ function generateNodesAndEdges(
         targetPosition: Position.Left,
         draggable: false,
       });
+      createdNodeIds.add(nodeId);
     });
 
-    // Connect models to frameworks
+    // Connect models to frameworks (only if both nodes exist)
     if (visibleEntities.includes('models')) {
       data.models.forEach((model) => {
+        const sourceId = `model-${model.id}`;
+        if (!createdNodeIds.has(sourceId)) return;
+
         if (model.frameworks?.length) {
           model.frameworks.forEach((frameworkId) => {
-            edges.push({
-              id: `model-${model.id}-framework-${frameworkId}`,
-              source: `model-${model.id}`,
-              target: `framework-${frameworkId}`,
-              type: 'smoothstep',
-              style: { stroke: entityColors.framework, strokeWidth: 1, strokeDasharray: '5,5' },
-            });
+            const targetId = `framework-${frameworkId}`;
+            if (createdNodeIds.has(targetId)) {
+              edges.push({
+                id: `model-${model.id}-framework-${frameworkId}`,
+                source: sourceId,
+                target: targetId,
+                type: 'smoothstep',
+                label: 'complies with',
+                labelStyle: { fontSize: 9, fill: '#667085' },
+                labelBgStyle: { fill: 'white', fillOpacity: 0.8 },
+                style: { stroke: entityColors.framework, strokeWidth: 1, strokeDasharray: '5,5' },
+              });
+            }
           });
         }
       });
@@ -578,7 +628,10 @@ const EntityGraphInner: React.FC = () => {
       setEntityLookup(newLookup);
 
       // Fit view after updating nodes with smooth animation
-      setTimeout(() => fitView({ padding: 0.2, duration: 500 }), 100);
+      const timeoutId = setTimeout(() => fitView({ padding: 0.2, duration: 500 }), 100);
+
+      // Cleanup timeout on unmount or re-render
+      return () => clearTimeout(timeoutId);
     }
   }, [entityData, visibleEntities, showProblemsOnly, searchQuery, setNodes, setEdges, fitView]);
 
