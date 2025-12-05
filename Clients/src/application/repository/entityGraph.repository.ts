@@ -113,7 +113,7 @@ export async function fetchEntityGraphData(onProgress?: ProgressCallback): Promi
   // Combine all risks into unified array with source indicator
   const modelRisks = extractData(modelRisksRes) as Array<{ id: number; risk_name: string; risk_level: string; model_id: number | null }>;
   const projectRisks = extractData(projectRisksRes) as Array<{ id: number; risk_name: string; current_risk_level: string; project_id: number }>;
-  const vendorRisks = extractData(vendorRisksRes) as Array<{ id: number; risk_description: string; risk_severity: string; vendor_id: number }>;
+  const vendorRisks = extractData(vendorRisksRes) as Array<{ risk_id: number; risk_description: string; risk_severity: string; vendor_id: number }>;
 
   const combinedRisks: EntityGraphData['risks'] = [
     ...modelRisks.map(r => ({
@@ -132,7 +132,7 @@ export async function fetchEntityGraphData(onProgress?: ProgressCallback): Promi
       source: 'project' as const,
     })),
     ...vendorRisks.map(r => ({
-      id: r.id + 200000, // Offset to avoid ID collision
+      id: r.risk_id + 200000, // Offset to avoid ID collision
       risk_name: r.risk_description?.substring(0, 50) || 'Vendor Risk',
       risk_level: r.risk_severity,
       model_id: null,

@@ -1412,7 +1412,8 @@ const EntityGraphInner: React.FC = () => {
 
       // If not found, try finding by starting with the entity type and ID
       if (!targetNode) {
-        targetNode = nodes.find(n => n.id.startsWith(`${focusEntity.type}-`) && n.id.includes(focusEntity.id.split('-')[1]));
+        const idPart = focusEntity.id.split('-')[1];
+        targetNode = nodes.find(n => n.id.startsWith(`${focusEntity.type}-`) && n.id.includes(idPart));
       }
 
       if (targetNode) {
